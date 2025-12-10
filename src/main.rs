@@ -1,44 +1,22 @@
-use serde::Deserialize;
-use std::{fs, vec};
-
 use crate::engine::{
     parser::{
         BinaryOperator, DataType, Expression, Function, GlobalQualifier, GlobalVariable,
         LiteralValue, Shader, Statement,
     },
-    shader_lang::{CodeGenerator, glsl::GlslGenerator},
+    shader_lang::{glsl::GlslGenerator, CodeGenerator},
 };
 mod engine;
-#[derive(Deserialize, Debug)]
-struct Package {
-    name: String,
-    version: String,
-    edition: String,
-    description: String,
-    authors: Vec<String>,
-}
-#[derive(Deserialize, Debug)]
-struct Config {
-    package: Package,
-}
+mod engine_info;
+
 /**
  * Project EntryShaderLanguage (ENSL)
  * by Naekkori
  */
 fn main() {
-    let toml_content =
-        fs::read_to_string("Cargo.toml").expect("Something went wrong reading the file");
-    let config: Config = toml::from_str(&toml_content).expect("Failed to parse TOML");
-    println!(
-        "{} - {}v {}",
-        config.package.name, config.package.version, config.package.description
-    );
-    println!("by {}", config.package.authors.join(", "));
-    println!("RustEdition: {}", config.package.edition);
-    println!("EntryShaderLanguage Translation Engine");
+    engine_info::print_info();
 
     /* 테스트 */
-    println!("Test");
+    println!("\nTest GLSL ShaderGen");
     let shader_ast = Shader {
         globals: vec![
             GlobalVariable {
@@ -108,5 +86,5 @@ fn main() {
 
     let generated_glsl = GlslGenerator::generate(&shader_ast);
     println!("{}", generated_glsl);
-    print!("======== 코드생성 완료 ========")
+    print!("======== 코드생성 완료 ========");
 }
