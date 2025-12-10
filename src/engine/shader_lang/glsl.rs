@@ -1,4 +1,4 @@
-use std::fmt::format;
+use std::result;
 
 use crate::engine::{
     parser::{
@@ -66,18 +66,26 @@ fn generate_function(function: &Function) -> String {
         .map(|(p_type, p_name)| format!("{} {}", generate_data_type(p_type), p_name))
         .collect::<Vec<String>>()
         .join(", ");
-    let mut body_str = String::new();
-    for stmt in &function.body {
-        //함수본문
-        body_str.push_str(&format!("    {}\n", generate_statement(stmt)));
-    }
+
+    let body_str = function.body
+        .iter()
+        .map(|stmt| {
+            // generate_statement가 반환한 코드의 각 줄에 들여쓰기 추가
+            generate_statement(stmt)
+                .lines()
+                .map(|line| format!("    {}", line))
+                .collect::<Vec<String>>()
+                .join("\n")
+        })
+        .collect::<Vec<String>>()
+        .join("\n");
 
     format!(
-        "{} {}({}) {{\n{}}}",
+        "{} {}({}) {{\n{}\n}}",
         return_type,
         function.name,
         params,
-        body_str.trim_end_matches("\n"),
+        body_str
     )
 }
 
@@ -90,40 +98,70 @@ fn generate_statement(statement: &Statement) -> String {
         } => {
             let mut s = format!("{} {}", generate_data_type(data_type), name);
             if let Some(expr) = initializer {
-                s.push_str(&format!(" = {}", generate_expression(expr)));
+                s.push_str(&format!(" = {}", generate_expression(expr, None)));
             }
             format!("{};", s)
         }
         Statement::Assignment { target, expression } => {
-            format!("{} = {};", target, generate_expression(expression))
+            format!("{} = {};", target, generate_expression(expression, None))
         }
         Statement::IfStatement {
             condition,
             if_body,
             else_body,
-        } => "//if-statement not implemented yet".to_string(),
-        Statement::Return(_) => "//return not implemented yet".to_string(),
+        } => {
+            // if 블록 내부의 문장들은 여기서 들여쓰기
+            let if_body_code = if_body
+                .iter()
+                .map(|stmt| format!("    {}", generate_statement(stmt)))
+                .collect::<Vec<String>>()
+                .join("\n");
+
+            let mut result = format!(
+                "if ({}) {{\n{}\n}}",
+                generate_expression(condition, None),
+                if_body_code
+            );
+
+            if let Some(else_body_vec) = else_body {
+                let else_body_code = else_body_vec
+                    .iter()
+                    .map(|stmt| format!("    {}", generate_statement(stmt)))
+                    .collect::<Vec<String>>()
+                    .join("\n");
+                result.push_str(&format!(" else {{\n{}\n}}", else_body_code));
+            }
+            result
+        }
+        Statement::Return(expr) => {
+            format!("return {};", generate_expression(expr, None))
+        }
     }
 }
 
 //Expression
-fn generate_expression(expr: &Expression) -> String {
+fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> String {
     match expr {
         Expression::Literal(literal) => generate_literal(&literal),
         Expression::Variable(name) => name.clone(),
         Expression::BinaryOperation { op, left, right } => {
+            let current_precedence = op.precedence();
             let op_char = match op {
                 BinaryOperator::Add => '+',
                 BinaryOperator::Subtract => '-',
                 BinaryOperator::Multiply => '*',
                 BinaryOperator::Divide => '/',
             };
-            format!(
-                "({} {} {})",
-                generate_expression(&left),
-                op_char,
-                generate_expression(&right)
-            )
+            let left_str = generate_expression(left, Some(current_precedence));
+            let right_str = generate_expression(right, Some(current_precedence));
+
+            let result = format!("{} {} {}", left_str, op_char, right_str);
+            let parent_precedence_val = parent_precedence.unwrap_or(0);
+            if current_precedence < parent_precedence_val {
+                format!("({})", result)
+            } else {
+                result
+            }
         }
         //TODO:Function Call
         _ => "".to_string(),

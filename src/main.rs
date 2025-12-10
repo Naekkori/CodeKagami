@@ -38,7 +38,7 @@ fn main() {
     println!("EntryShaderLanguage Translation Engine");
 
     /* 테스트 */
-
+    println!("Test");
     let shader_ast = Shader {
         globals: vec![
             GlobalVariable {

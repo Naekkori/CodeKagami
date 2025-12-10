@@ -60,6 +60,14 @@ pub enum BinaryOperator {
     Multiply,
     Divide,
 }
+impl BinaryOperator{
+    pub fn precedence(&self) -> u8{
+        match self {
+            BinaryOperator::Add | BinaryOperator::Subtract => 1,
+            BinaryOperator::Multiply | BinaryOperator::Divide => 2,
+        }
+    }
+}
 pub enum LiteralValue {
     Float(f32),
     Vec2(f32, f32),
