@@ -1,12 +1,12 @@
+use toml::to_string;
+
 use crate::engine::{
-    parser::{
+    engine_info, parser::{
         BinaryOperator, DataType, Expression, Function, GlobalQualifier, GlobalVariable,
         LiteralValue, Shader, Statement,
-    },
-    shader_lang::{glsl::GlslGenerator, CodeGenerator},
+    }, shader_lang::{CodeGenerator, glsl::GlslGenerator}
 };
 mod engine;
-mod engine_info;
 
 /**
  * Project EntryShaderLanguage (ENSL)
@@ -14,10 +14,10 @@ mod engine_info;
  */
 fn main() {
     engine_info::print_info();
-
     /* 테스트 */
     println!("\nTest GLSL ShaderGen");
     let shader_ast = Shader {
+        program_version: "300 es".to_string(),
         globals: vec![
             GlobalVariable {
                 qualifier: GlobalQualifier::Uniform,

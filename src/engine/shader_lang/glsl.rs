@@ -1,11 +1,8 @@
-use std::result;
-
 use crate::engine::{
-    parser::{
+    engine_info::get_version, parser::{
         BinaryOperator, DataType, Expression, Function, GlobalQualifier, GlobalVariable,
         LiteralValue, Statement,
-    },
-    shader_lang::CodeGenerator,
+    }, shader_lang::CodeGenerator
 };
 
 pub struct GlslGenerator;
@@ -14,7 +11,9 @@ impl CodeGenerator for GlslGenerator {
     fn generate(shader: &crate::engine::parser::Shader) -> String {
         let mut glsl_code = String::new();
         //생성로직
-        glsl_code.push_str("//Generator: EntryShaderLanguage (ENSL)\n");
+        let version_str = get_version();
+        glsl_code.push_str(&format!("//Generator: EntryShaderLanguage (ENSL)\n//Version:{}\n",version_str));
+        glsl_code.push_str(&format!("#version {}\n\n",shader.program_version));
 
         for global in &shader.globals {
             glsl_code.push_str(&generate_global_variable(global));
@@ -147,10 +146,18 @@ fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> Stri
         Expression::BinaryOperation { op, left, right } => {
             let current_precedence = op.precedence();
             let op_char = match op {
-                BinaryOperator::Add => '+',
-                BinaryOperator::Subtract => '-',
-                BinaryOperator::Multiply => '*',
-                BinaryOperator::Divide => '/',
+                BinaryOperator::Add => "+",
+                BinaryOperator::Subtract => "-",
+                BinaryOperator::Multiply => "*",
+                BinaryOperator::Divide => "/",
+                BinaryOperator::GreaterThan => ">",
+                BinaryOperator::LessThan=>"<",
+                BinaryOperator::GreaterThanOrEqual=>">=",
+                BinaryOperator::LessThanOrEqual=>"<=",
+                BinaryOperator::Equal=>"==",
+                BinaryOperator::NotEqual=>"!=",
+                BinaryOperator::LogicalAnd=>"&&",
+                BinaryOperator::LogicalOr=>"||"
             };
             let left_str = generate_expression(left, Some(current_precedence));
             let right_str = generate_expression(right, Some(current_precedence));

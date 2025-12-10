@@ -4,6 +4,7 @@
  */
 
 pub struct Shader {
+    pub program_version: String,
     pub globals: Vec<GlobalVariable>,
     pub functions: Vec<Function>,
 }
@@ -13,6 +14,7 @@ pub struct GlobalVariable {
     pub data_type: DataType,
     pub name: String,
 }
+#[allow(dead_code)]
 pub enum GlobalQualifier {
     Uniform,
     Varying,
@@ -53,21 +55,40 @@ pub enum Expression {
         right: Box<Expression>,
     },
 }
-
+#[allow(dead_code)]
 pub enum BinaryOperator {
     Add,
     Subtract,
     Multiply,
     Divide,
+    GreaterThan,
+    LessThan,
+    GreaterThanOrEqual,
+    LessThanOrEqual,
+    Equal,
+    NotEqual,
+    //논리
+    LogicalAnd,
+    LogicalOr,
 }
 impl BinaryOperator{
     pub fn precedence(&self) -> u8{
         match self {
-            BinaryOperator::Add | BinaryOperator::Subtract => 1,
-            BinaryOperator::Multiply | BinaryOperator::Divide => 2,
+            BinaryOperator::Add | BinaryOperator::Subtract => 3,
+            BinaryOperator::Multiply | BinaryOperator::Divide => 4,
+            BinaryOperator::GreaterThan
+             | BinaryOperator::LessThan
+             | BinaryOperator::GreaterThanOrEqual
+             | BinaryOperator::LessThanOrEqual
+             | BinaryOperator::NotEqual
+             | BinaryOperator::Equal =>2,
+            //논리
+            BinaryOperator::LogicalAnd=>1,
+            BinaryOperator::LogicalOr=>0,
         }
     }
 }
+#[allow(dead_code)]
 pub enum LiteralValue {
     Float(f32),
     Vec2(f32, f32),
@@ -75,7 +96,7 @@ pub enum LiteralValue {
     Vec4(f32, f32, f32, f32),
     //more...
 }
-
+#[allow(dead_code)]
 #[derive(Clone,Copy)]
 pub enum DataType{
     Void,
