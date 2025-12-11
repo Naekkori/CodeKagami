@@ -4,11 +4,27 @@
  */
 
 pub struct Shader {
+    pub profile: ShaderProfile,
     pub program_version: String,
     pub globals: Vec<GlobalVariable>,
     pub functions: Vec<Function>,
 }
-
+#[derive(Clone, Copy,PartialEq,Debug)]
+#[allow(dead_code)]
+pub enum ShaderProfile {
+    GL,
+    GLES,
+}
+#[derive(Clone, Copy,PartialEq,Debug)]
+#[allow(dead_code)]
+pub enum BuiltInFunction{
+    Dot,
+    Normalize,
+    Length,
+    Mix,
+    Clamp,
+    Texture2D,
+}
 pub struct GlobalVariable {
     pub qualifier: GlobalQualifier,
     pub data_type: DataType,
@@ -46,6 +62,7 @@ pub enum Statement {
     Return(Expression),
 }
 
+#[allow(dead_code)]
 pub enum Expression {
     Literal(LiteralValue),
     Variable(String),
@@ -53,6 +70,14 @@ pub enum Expression {
         op: BinaryOperator,
         left: Box<Expression>,
         right: Box<Expression>,
+    },
+    FunctionCall {
+        function_name: String,
+        arguments: Vec<Expression>,
+    },
+    BuiltInCall{
+        function: BuiltInFunction,
+        argments: Vec<Expression>
     },
 }
 #[allow(dead_code)]

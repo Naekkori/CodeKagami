@@ -1,9 +1,6 @@
-use toml::to_string;
-
 use crate::engine::{
     engine_info, parser::{
-        BinaryOperator, DataType, Expression, Function, GlobalQualifier, GlobalVariable,
-        LiteralValue, Shader, Statement,
+        BinaryOperator, BuiltInFunction, DataType, Expression, Function, GlobalQualifier, GlobalVariable, LiteralValue, Shader, ShaderProfile, Statement
     }, shader_lang::{CodeGenerator, glsl::GlslGenerator}
 };
 mod engine;
@@ -18,6 +15,7 @@ fn main() {
     println!("\nTest GLSL ShaderGen");
     let shader_ast = Shader {
         program_version: "300 es".to_string(),
+        profile: ShaderProfile::GLES,
         globals: vec![
             GlobalVariable {
                 qualifier: GlobalQualifier::Uniform,
@@ -56,7 +54,7 @@ fn main() {
                     },
                     Statement::IfStatement {
                         condition: Expression::BinaryOperation {
-                            op: BinaryOperator::Add,
+                            op: BinaryOperator::GreaterThan,
                             left: Box::new(Expression::Variable("temp".to_string())),
                             right: Box::new(Expression::Literal(LiteralValue::Float(0.5))),
                         },
@@ -70,6 +68,18 @@ fn main() {
                         }]),
                     },
                     Statement::Return(Expression::Literal(LiteralValue::Float(0.0))),
+                    Statement::VariableDeclaration { 
+                        data_type: DataType::Vec3, 
+                        name: "normalized_pos".to_string(), 
+                        initializer: Some(
+                            Expression::BuiltInCall { 
+                                function: BuiltInFunction::Normalize, 
+                                argments: vec![
+                                    Expression::Variable("a_position".to_string())
+                                ] 
+                            }
+                        )
+                    }
                 ],
             },
             Function {
@@ -79,7 +89,17 @@ fn main() {
                     (DataType::Vec3, "normal".to_string()),
                     (DataType::Vec3, "light_dir".to_string()),
                 ],
-                body: vec![],
+                body: vec![
+                    Statement::Return(
+                        Expression::BuiltInCall { 
+                            function: BuiltInFunction::Dot,
+                            argments: vec![
+                                Expression::Variable("normal".to_string()),
+                                Expression::Variable("light_dir".to_string()),
+                            ]
+                        }
+                    )
+                ],
             },
         ],
     };

@@ -1,7 +1,6 @@
 use crate::engine::{
     engine_info::get_version, parser::{
-        BinaryOperator, DataType, Expression, Function, GlobalQualifier, GlobalVariable,
-        LiteralValue, Statement,
+        BinaryOperator, BuiltInFunction, DataType, Expression, Function, GlobalQualifier, GlobalVariable, LiteralValue, ShaderProfile, Statement
     }, shader_lang::CodeGenerator
 };
 
@@ -14,7 +13,9 @@ impl CodeGenerator for GlslGenerator {
         let version_str = get_version();
         glsl_code.push_str(&format!("//Generator: EntryShaderLanguage (ENSL)\n//Version:{}\n",version_str));
         glsl_code.push_str(&format!("#version {}\n\n",shader.program_version));
-
+        if shader.profile == ShaderProfile::GLES {
+            glsl_code.push_str("precision mediump float;\n\n");
+        }
         for global in &shader.globals {
             glsl_code.push_str(&generate_global_variable(global));
             glsl_code.push_str(";\n");
@@ -170,8 +171,33 @@ fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> Stri
                 result
             }
         }
-        //TODO:Function Call
-        _ => "".to_string(),
+        Expression::FunctionCall { function_name, arguments }=>
+        {
+            let args_str = arguments
+                .iter()
+                .map(|args|generate_expression(args, None))
+                .collect::<Vec<String>>()
+                .join(", ");
+            format!("{}({})", function_name, args_str)
+        }
+        Expression::BuiltInCall { function, argments }=>
+        {
+            let func_name = match function{
+                BuiltInFunction::Dot => "dot",
+                BuiltInFunction::Normalize=> "normalize",
+                BuiltInFunction::Length=>"length",
+                BuiltInFunction::Mix=>"mix",
+                BuiltInFunction::Clamp=>"clamp",
+                BuiltInFunction::Texture2D=>"texture2D",
+            };
+
+            let args_str = argments
+                .iter()
+                .map(|arg|generate_expression(arg, None))
+                .collect::<Vec<String>>()
+                .join(", ");
+            format!("{}({})",func_name,args_str)
+        }
     }
 }
 
