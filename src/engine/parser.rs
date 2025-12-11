@@ -59,6 +59,23 @@ pub enum Statement {
         if_body: Vec<Statement>,
         else_body: Option<Vec<Statement>>,
     },
+    ForLoop{
+        initializer: Box<Statement>,
+        condition: Expression,
+        update: Expression,
+        body: Vec<Statement>
+    },
+    WhileLoop{
+        condition:Expression,
+        body:Vec<Statement>,
+    },
+    DoLoop{
+       body:Vec<Statement>,
+       condition: Expression,
+    },
+    Break,
+    Continue,
+    Discard,
     Return(Expression),
 }
 
@@ -129,6 +146,7 @@ pub enum LiteralValue {
 #[derive(Clone,Copy)]
 pub enum DataType{
     Void,
+    Int,
     Float,
     Vec2,
     Vec3,

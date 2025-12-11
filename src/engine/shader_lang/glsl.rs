@@ -7,7 +7,7 @@ use crate::engine::{
 pub struct GlslGenerator;
 
 impl CodeGenerator for GlslGenerator {
-    fn generate(shader: &crate::engine::parser::Shader) -> String {
+    fn generate(shader: &Shader) -> String {
         let mut glsl_code = String::new();
         //생성로직
         let version_str = get_version();
@@ -32,12 +32,13 @@ impl CodeGenerator for GlslGenerator {
 
 fn generate_data_type(data_type: &DataType) -> String {
     match data_type {
-        crate::engine::parser::DataType::Void => "void".to_string(),
-        crate::engine::parser::DataType::Float => "float".to_string(),
-        crate::engine::parser::DataType::Vec2 => "vec2".to_string(),
-        crate::engine::parser::DataType::Vec3 => "vec3".to_string(),
-        crate::engine::parser::DataType::Vec4 => "vec4".to_string(),
-        crate::engine::parser::DataType::Mat4 => "mat4".to_string(),
+        DataType::Void => "void".to_string(),
+        DataType::Int => "int".to_string(),
+        DataType::Float => "float".to_string(),
+        DataType::Vec2 => "vec2".to_string(),
+        DataType::Vec3 => "vec3".to_string(),
+        DataType::Vec4 => "vec4".to_string(),
+        DataType::Mat4 => "mat4".to_string(),
     }
 }
 
@@ -132,6 +133,32 @@ fn generate_statement(statement: &Statement) -> String {
                 result.push_str(&format!(" else {{\n{}\n}}", else_body_code));
             }
             result
+        }
+        Statement::ForLoop { initializer, condition, update, body }=>
+        {
+            let init_str = generate_statement(&initializer).trim_end_matches(';').to_string();
+            let cond_str = generate_expression(condition, None);
+            let update_str = generate_expression(update, None);
+
+            let body_code = body
+                .iter()
+                .map(|stmt|{
+                    generate_statement(stmt)
+                        .lines()
+                        .map(|line|format!("    {}", line))
+                        .collect::<Vec<String>>()
+                        .join("\n")
+                })
+                .collect::<Vec<String>>()
+                .join("\n");
+
+            format!(
+                "for ({}; {}; {};) {{\n{}\n}}",
+                init_str,
+                cond_str,
+                update_str,
+                body_code
+            )
         }
         Statement::Return(expr) => {
             format!("return {};", generate_expression(expr, None))
