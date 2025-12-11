@@ -77,8 +77,12 @@ pub enum Expression {
     },
     BuiltInCall{
         function: BuiltInFunction,
-        argments: Vec<Expression>
+        argments: Vec<Expression>,
     },
+    MemberAccess{
+        object: Box<Expression>,
+        field: String,
+    }
 }
 #[allow(dead_code)]
 pub enum BinaryOperator {

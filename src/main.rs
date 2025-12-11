@@ -1,21 +1,22 @@
 use crate::engine::{
-    engine_info, parser::{
-        BinaryOperator, BuiltInFunction, DataType, Expression, Function, GlobalQualifier, GlobalVariable, LiteralValue, Shader, ShaderProfile, Statement
+    engine_info::print_info, parser::{
+        BinaryOperator, BuiltInFunction, DataType, Expression, Function, GlobalQualifier,
+        GlobalVariable, LiteralValue, Shader, ShaderProfile, Statement,
     }, shader_lang::{CodeGenerator, glsl::GlslGenerator}
 };
 mod engine;
-
 /**
  * Project EntryShaderLanguage (ENSL)
  * by Naekkori
  */
 fn main() {
-    engine_info::print_info();
+    print_info();
+    println!("Shader Code Generation Test");
     /* 테스트 */
-    println!("\nTest GLSL ShaderGen");
+
     let shader_ast = Shader {
-        program_version: "300 es".to_string(),
         profile: ShaderProfile::GLES,
+        program_version: "300 es".to_string(),
         globals: vec![
             GlobalVariable {
                 qualifier: GlobalQualifier::Uniform,
@@ -31,6 +32,11 @@ fn main() {
                 qualifier: GlobalQualifier::Uniform,
                 data_type: DataType::Float,
                 name: "u_time".to_string(),
+            },
+            GlobalVariable {
+                qualifier: GlobalQualifier::Varying,
+                data_type: DataType::Vec3,
+                name: "v_normal".to_string(),
             },
         ],
         functions: vec![
@@ -54,32 +60,52 @@ fn main() {
                     },
                     Statement::IfStatement {
                         condition: Expression::BinaryOperation {
-                            op: BinaryOperator::GreaterThan,
-                            left: Box::new(Expression::Variable("temp".to_string())),
-                            right: Box::new(Expression::Literal(LiteralValue::Float(0.5))),
+                            op: BinaryOperator::LogicalAnd,
+                            left: Box::new(Expression::BinaryOperation {
+                                op: BinaryOperator::GreaterThan,
+                                left: Box::new(Expression::Variable("temp".to_string())),
+                                right: Box::new(Expression::Literal(LiteralValue::Float(0.5))),
+                            }),
+                            right: Box::new(Expression::BinaryOperation {
+                                op: BinaryOperator::LessThanOrEqual,
+                                left: Box::new(Expression::Variable("u_time".to_string())),
+                                right: Box::new(Expression::Literal(LiteralValue::Float(10.0))),
+                            }),
                         },
-                        if_body: vec![Statement::Assignment {
-                            target: "u_color".to_string(),
-                            expression: Expression::Literal(LiteralValue::Vec4(1.0, 0.0, 0.0, 1.0)),
-                        }],
-                        else_body: Some(vec![Statement::Assignment {
-                            target: "u_color".to_string(),
-                            expression: Expression::Literal(LiteralValue::Vec4(0.0, 1.0, 0.0, 1.0)),
-                        }]),
+                        if_body: vec![
+                            Statement::Assignment {
+                                target: "u_color".to_string(),
+                                expression: Expression::Literal(LiteralValue::Vec4(
+                                    1.0, 0.0, 0.0, 1.0,
+                                )),
+                            },
+                        ],
+                        else_body: Some(vec![
+                            Statement::Assignment {
+                                target: "u_color".to_string(),
+                                expression: Expression::Literal(LiteralValue::Vec4(
+                                    0.0, 1.0, 0.0, 1.0,
+                                )),
+                            },
+                        ]),
                     },
                     Statement::Return(Expression::Literal(LiteralValue::Float(0.0))),
-                    Statement::VariableDeclaration { 
-                        data_type: DataType::Vec3, 
-                        name: "normalized_pos".to_string(), 
-                        initializer: Some(
-                            Expression::BuiltInCall { 
-                                function: BuiltInFunction::Normalize, 
-                                argments: vec![
-                                    Expression::Variable("a_position".to_string())
-                                ] 
-                            }
-                        )
-                    }
+                    Statement::VariableDeclaration {
+                        data_type: DataType::Vec3,
+                        name: "normalized_pos".to_string(),
+                        initializer: Some(Expression::BuiltInCall {
+                            function: BuiltInFunction::Normalize,
+                            argments: vec![Expression::Variable("a_position".to_string())],
+                        }),
+                    },
+                    Statement::VariableDeclaration {
+                        data_type: DataType::Float,
+                        name: "red_channel".to_string(),
+                        initializer: Some(Expression::MemberAccess {
+                            object: Box::new(Expression::Variable("u_color".to_string())),
+                            field: "r".to_string(),
+                        }),
+                    },
                 ],
             },
             Function {
@@ -90,15 +116,13 @@ fn main() {
                     (DataType::Vec3, "light_dir".to_string()),
                 ],
                 body: vec![
-                    Statement::Return(
-                        Expression::BuiltInCall { 
-                            function: BuiltInFunction::Dot,
-                            argments: vec![
-                                Expression::Variable("normal".to_string()),
-                                Expression::Variable("light_dir".to_string()),
-                            ]
-                        }
-                    )
+                    Statement::Return(Expression::BuiltInCall {
+                        function: BuiltInFunction::Dot,
+                        argments: vec![
+                            Expression::Variable("normal".to_string()),
+                            Expression::Variable("light_dir".to_string()),
+                        ],
+                    }),
                 ],
             },
         ],
@@ -106,5 +130,5 @@ fn main() {
 
     let generated_glsl = GlslGenerator::generate(&shader_ast);
     println!("{}", generated_glsl);
-    print!("======== 코드생성 완료 ========");
+    print!("======== 코드생성 완료 ========\n");
 }

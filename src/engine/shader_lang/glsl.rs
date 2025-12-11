@@ -146,7 +146,7 @@ fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> Stri
         Expression::Variable(name) => name.clone(),
         Expression::BinaryOperation { op, left, right } => {
             let current_precedence = op.precedence();
-            let op_char = match op {
+            let op_str = match op {
                 BinaryOperator::Add => "+",
                 BinaryOperator::Subtract => "-",
                 BinaryOperator::Multiply => "*",
@@ -163,7 +163,7 @@ fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> Stri
             let left_str = generate_expression(left, Some(current_precedence));
             let right_str = generate_expression(right, Some(current_precedence));
 
-            let result = format!("{} {} {}", left_str, op_char, right_str);
+            let result = format!("{} {} {}", left_str, op_str, right_str);
             let parent_precedence_val = parent_precedence.unwrap_or(0);
             if current_precedence < parent_precedence_val {
                 format!("({})", result)
@@ -197,6 +197,10 @@ fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> Stri
                 .collect::<Vec<String>>()
                 .join(", ");
             format!("{}({})",func_name,args_str)
+        }
+        Expression::MemberAccess { object, field }=>
+        {
+            format!("{}.{}",generate_expression(object, Some(255)),field)
         }
     }
 }
