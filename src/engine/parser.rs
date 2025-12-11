@@ -43,7 +43,7 @@ pub struct Function {
     pub parameters: Vec<(DataType, String)>,
     pub body: Vec<Statement>,
 }
-
+#[allow(dead_code)]
 pub enum Statement {
     VariableDeclaration {
         data_type: DataType,
@@ -99,6 +99,14 @@ pub enum Expression {
     MemberAccess{
         object: Box<Expression>,
         field: String,
+    },
+    UnaryOperation {
+        op: UnaryOperator,
+        operand: Box<Expression>,
+    },
+    IndexAccess{
+        object: Box<Expression>,
+        index: Box<Expression>,
     }
 }
 #[allow(dead_code)]
@@ -134,16 +142,24 @@ impl BinaryOperator{
         }
     }
 }
+
+#[allow(dead_code)]
+pub enum UnaryOperator {
+    Not,    // !
+    Negate, // -
+}
+
 #[allow(dead_code)]
 pub enum LiteralValue {
     Float(f32),
     Vec2(f32, f32),
     Vec3(f32, f32, f32),
     Vec4(f32, f32, f32, f32),
+    Int(i32),
     //more...
 }
 #[allow(dead_code)]
-#[derive(Clone,Copy)]
+#[derive(Clone)]
 pub enum DataType{
     Void,
     Int,
@@ -152,4 +168,5 @@ pub enum DataType{
     Vec3,
     Vec4,
     Mat4,
+    Array(Box<DataType>, usize),
 }

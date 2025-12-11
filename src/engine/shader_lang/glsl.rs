@@ -1,6 +1,8 @@
+use std::fmt::format;
+
 use crate::engine::{
     engine_info::get_version, parser::{
-        BinaryOperator, BuiltInFunction, DataType, Expression, Function, GlobalQualifier, GlobalVariable, LiteralValue, ShaderProfile, Statement
+        BinaryOperator, BuiltInFunction, DataType, Expression, Function, GlobalQualifier, GlobalVariable, LiteralValue, Shader, ShaderProfile, Statement, UnaryOperator
     }, shader_lang::CodeGenerator
 };
 
@@ -32,6 +34,7 @@ impl CodeGenerator for GlslGenerator {
 
 fn generate_data_type(data_type: &DataType) -> String {
     match data_type {
+        DataType::Array(base_type, _)=> generate_data_type(base_type),
         DataType::Void => "void".to_string(),
         DataType::Int => "int".to_string(),
         DataType::Float => "float".to_string(),
@@ -41,7 +44,13 @@ fn generate_data_type(data_type: &DataType) -> String {
         DataType::Mat4 => "mat4".to_string(),
     }
 }
-
+fn generate_array_specifier(data_type: &DataType) -> String {
+    if let  DataType::Array(_, size) = data_type{
+        format!("[{}]",size)
+    }else{
+        String::new()
+    }
+}
 fn generate_qualifier(qualifier: &GlobalQualifier) -> String {
     match qualifier {
         GlobalQualifier::Uniform => "uniform".to_string(),
@@ -52,10 +61,11 @@ fn generate_qualifier(qualifier: &GlobalQualifier) -> String {
 
 fn generate_global_variable(variable: &GlobalVariable) -> String {
     format!(
-        "{} {} {}",
+        "{} {} {}{}",
         generate_qualifier(&variable.qualifier),
         generate_data_type(&variable.data_type),
-        variable.name
+        variable.name,
+        generate_array_specifier(&variable.data_type)
     )
 }
 
@@ -97,7 +107,11 @@ fn generate_statement(statement: &Statement) -> String {
             name,
             initializer,
         } => {
-            let mut s = format!("{} {}", generate_data_type(data_type), name);
+            let mut s = format!("{} {}{}",
+            generate_data_type(data_type),
+            name,
+            generate_array_specifier(data_type)
+            );
             if let Some(expr) = initializer {
                 s.push_str(&format!(" = {}", generate_expression(expr, None)));
             }
@@ -160,9 +174,52 @@ fn generate_statement(statement: &Statement) -> String {
                 body_code
             )
         }
+        Statement::WhileLoop { condition, body }=>
+        {
+            let condition = generate_expression(condition, None);
+            let body_code = body
+                .iter()
+                .map(|stmt| {
+                    generate_statement(stmt)
+                        .lines()
+                        .map(|line|format!("    {}", line))
+                        .collect::<Vec<String>>()
+                        .join("\n")
+                })
+                .collect::<Vec<String>>()
+                .join("\n");
+            format!(
+                "while ({}) {{\n{}\n}}",
+                condition,
+                body_code
+            )
+        }
+        Statement::DoLoop { body, condition }=>
+        {
+            let condition = generate_expression(condition, None);
+            let body_code = body
+                .iter()
+                .map(|stmt| {
+                    generate_statement(stmt)
+                        .lines()
+                        .map(|line|format!("    {}", line))
+                        .collect::<Vec<String>>()
+                        .join("\n")
+                })
+                .collect::<Vec<String>>()
+                .join("\n");
+            format!(
+                "do{{\n{}\n}}while({});",
+                body_code,
+                condition
+            )
+        }
         Statement::Return(expr) => {
             format!("return {};", generate_expression(expr, None))
         }
+        Statement::Break=>"break;".to_string(),
+        Statement::Continue=>"continue;".to_string(),
+        Statement::Discard=>"discard;".to_string(),
     }
 }
 
@@ -228,6 +285,21 @@ fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> Stri
         Expression::MemberAccess { object, field }=>
         {
             format!("{}.{}",generate_expression(object, Some(255)),field)
+        },
+        Expression::UnaryOperation { op, operand } => {
+            let op_str = match op {
+                UnaryOperator::Not => "!",
+                UnaryOperator::Negate => "-",
+            };
+            // Unary prefix operators have high precedence.
+            let operand_str = generate_expression(operand, Some(100)); // Using a high precedence value for the parent.
+            format!("{}{}", op_str, operand_str)
+        },
+        Expression::IndexAccess { object, index }=>
+        {
+            let object_str = generate_expression(&object, Some(255));
+            let index_str = generate_expression(index, None);
+            format!("{}[{}]",object_str,index_str)
         }
     }
 }
@@ -238,5 +310,6 @@ fn generate_literal(literal: &LiteralValue) -> String {
         LiteralValue::Vec2(x, y) => format!("vec2({:.1}, {:.1})", x, y),
         LiteralValue::Vec3(x, y, z) => format!("vec3({:.1}, {:.1}, {:.1})", x, y, z),
         LiteralValue::Vec4(x, y, z, w) => format!("vec4({:.1}, {:.1}, {:.1},{:.1})", x, y, z, w),
+        LiteralValue::Int(i)=>format!("{}",i)
     }
 }
