@@ -39,7 +39,7 @@ pub fn print_info() {
     );
     println!("by {}", config.package.authors.join(", "));
     println!("RustEdition: {}", config.package.edition);
-    println!("EntryShaderLanguage Transration Engine");
+    println!("EntryShaderLanguage Translation Engine");
 }
 pub fn get_version() ->String{
     let toml_content =

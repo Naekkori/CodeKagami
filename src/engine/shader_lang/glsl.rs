@@ -1,9 +1,11 @@
-use std::fmt::format;
+
 
 use crate::engine::{
-    engine_info::get_version, parser::{
-        BinaryOperator, BuiltInFunction, DataType, Expression, Function, GlobalQualifier, GlobalVariable, LiteralValue, Shader, ShaderProfile, Statement, UnaryOperator
-    }, shader_lang::CodeGenerator
+    engine_info::get_version,
+    parser::{
+        BinaryOperator, BuiltInFunction, DataType, Expression, Function, GlobalQualifier, GlobalVariable, LiteralValue, Shader, ShaderProfile, Statement, StructDef, UnaryOperator
+    },
+    shader_lang::CodeGenerator,
 };
 
 pub struct GlslGenerator;
@@ -13,11 +15,20 @@ impl CodeGenerator for GlslGenerator {
         let mut glsl_code = String::new();
         //생성로직
         let version_str = get_version();
-        glsl_code.push_str(&format!("//Generator: EntryShaderLanguage (ENSL)\n//Version:{}\n",version_str));
-        glsl_code.push_str(&format!("#version {}\n\n",shader.program_version));
+        glsl_code.push_str(&format!(
+            "//Generator:EntryShaderLanguage (ENSL)\n//Version:{}\n",
+            version_str
+        ));
+        glsl_code.push_str(&format!("#version {}\n\n", shader.program_version));
         if shader.profile == ShaderProfile::GLES {
             glsl_code.push_str("precision mediump float;\n\n");
         }
+
+        for struct_def in &shader.structs{
+            glsl_code.push_str(&generate_struct_def(struct_def));
+            glsl_code.push_str("\n\n");
+        }
+
         for global in &shader.globals {
             glsl_code.push_str(&generate_global_variable(global));
             glsl_code.push_str(";\n");
@@ -34,7 +45,7 @@ impl CodeGenerator for GlslGenerator {
 
 fn generate_data_type(data_type: &DataType) -> String {
     match data_type {
-        DataType::Array(base_type, _)=> generate_data_type(base_type),
+        DataType::Array(base_type, _) => generate_data_type(base_type),
         DataType::Void => "void".to_string(),
         DataType::Int => "int".to_string(),
         DataType::Float => "float".to_string(),
@@ -42,12 +53,14 @@ fn generate_data_type(data_type: &DataType) -> String {
         DataType::Vec3 => "vec3".to_string(),
         DataType::Vec4 => "vec4".to_string(),
         DataType::Mat4 => "mat4".to_string(),
+        DataType::Sampler2D => "sampler2D".to_string(),
+        DataType::Struct(name)=>name.clone(),
     }
 }
 fn generate_array_specifier(data_type: &DataType) -> String {
-    if let  DataType::Array(_, size) = data_type{
-        format!("[{}]",size)
-    }else{
+    if let DataType::Array(_, size) = data_type {
+        format!("[{}]", size)
+    } else {
         String::new()
     }
 }
@@ -78,7 +91,8 @@ fn generate_function(function: &Function) -> String {
         .collect::<Vec<String>>()
         .join(", ");
 
-    let body_str = function.body
+    let body_str = function
+        .body
         .iter()
         .map(|stmt| {
             // generate_statement가 반환한 코드의 각 줄에 들여쓰기 추가
@@ -93,10 +107,7 @@ fn generate_function(function: &Function) -> String {
 
     format!(
         "{} {}({}) {{\n{}\n}}",
-        return_type,
-        function.name,
-        params,
-        body_str
+        return_type, function.name, params, body_str
     )
 }
 
@@ -107,10 +118,11 @@ fn generate_statement(statement: &Statement) -> String {
             name,
             initializer,
         } => {
-            let mut s = format!("{} {}{}",
-            generate_data_type(data_type),
-            name,
-            generate_array_specifier(data_type)
+            let mut s = format!(
+                "{} {}{}",
+                generate_data_type(data_type),
+                name,
+                generate_array_specifier(data_type)
             );
             if let Some(expr) = initializer {
                 s.push_str(&format!(" = {}", generate_expression(expr, None)));
@@ -148,18 +160,24 @@ fn generate_statement(statement: &Statement) -> String {
             }
             result
         }
-        Statement::ForLoop { initializer, condition, update, body }=>
-        {
-            let init_str = generate_statement(&initializer).trim_end_matches(';').to_string();
+        Statement::ForLoop {
+            initializer,
+            condition,
+            update,
+            body,
+        } => {
+            let init_str = generate_statement(&initializer)
+                .trim_end_matches(';')
+                .to_string();
             let cond_str = generate_expression(condition, None);
             let update_str = generate_expression(update, None);
 
             let body_code = body
                 .iter()
-                .map(|stmt|{
+                .map(|stmt| {
                     generate_statement(stmt)
                         .lines()
-                        .map(|line|format!("    {}", line))
+                        .map(|line| format!("    {}", line))
                         .collect::<Vec<String>>()
                         .join("\n")
                 })
@@ -168,58 +186,92 @@ fn generate_statement(statement: &Statement) -> String {
 
             format!(
                 "for ({}; {}; {};) {{\n{}\n}}",
-                init_str,
-                cond_str,
-                update_str,
-                body_code
+                init_str, cond_str, update_str, body_code
             )
         }
-        Statement::WhileLoop { condition, body }=>
-        {
+        Statement::WhileLoop { condition, body } => {
             let condition = generate_expression(condition, None);
             let body_code = body
                 .iter()
                 .map(|stmt| {
                     generate_statement(stmt)
                         .lines()
-                        .map(|line|format!("    {}", line))
+                        .map(|line| format!("    {}", line))
                         .collect::<Vec<String>>()
                         .join("\n")
                 })
                 .collect::<Vec<String>>()
                 .join("\n");
-            format!(
-                "while ({}) {{\n{}\n}}",
-                condition,
-                body_code
-            )
+            format!("while ({}) {{\n{}\n}}", condition, body_code)
         }
-        Statement::DoLoop { body, condition }=>
-        {
+        Statement::DoLoop { body, condition } => {
             let condition = generate_expression(condition, None);
             let body_code = body
                 .iter()
                 .map(|stmt| {
                     generate_statement(stmt)
                         .lines()
-                        .map(|line|format!("    {}", line))
+                        .map(|line| format!("    {}", line))
                         .collect::<Vec<String>>()
                         .join("\n")
                 })
                 .collect::<Vec<String>>()
                 .join("\n");
-            format!(
-                "do{{\n{}\n}}while({});",
-                body_code,
-                condition
-            )
-        }
+            format!("do{{\n{}\n}}while({});", body_code, condition)
+        },
+        Statement::SwitchStatement { control_expr, cases, default_case }=>
+        {
+          let control_str = generate_expression(control_expr, None);
+
+          let cases_str = cases.iter().map(|case|{
+                let value_str = generate_expression(&case.value, None);
+                let body_str = case.body.iter()
+                    .map(|stmt| generate_statement(stmt))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+
+                let indented_body = body_str.lines()
+                    .map(|line| format!("   {}", line))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+
+                format!("case {}:\n{}", value_str, indented_body)
+          }).collect::<Vec<_>>().join("\n");
+
+          let default_str = if let Some(body) = default_case {
+                let body_str = body.iter()
+                    .map(|stmt| generate_statement(stmt))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+
+                let indented_body = body_str.lines()
+                    .map(|line| format!("   {}", line))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                format!("default:\n{}", indented_body)
+          }else{
+            String::new()
+          };
+
+          let final_body = if default_str.is_empty(){
+            cases_str
+          }else{
+            format!("{}\n{}",cases_str,default_str)
+          };
+
+          let indented_final_body = final_body.lines()
+              .map(|line| format!("     {}", line))
+              .collect::<Vec<_>>()
+              .join("\n");
+          
+          format!("switch ({}) {{\n{}\n}}",control_str,indented_final_body)
+        },
         Statement::Return(expr) => {
             format!("return {};", generate_expression(expr, None))
         }
-        Statement::Break=>"break;".to_string(),
-        Statement::Continue=>"continue;".to_string(),
-        Statement::Discard=>"discard;".to_string(),
+        Statement::Break => "break;".to_string(),
+        Statement::Continue => "continue;".to_string(),
+        Statement::Discard => "discard;".to_string(),
     }
 }
 
@@ -236,13 +288,13 @@ fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> Stri
                 BinaryOperator::Multiply => "*",
                 BinaryOperator::Divide => "/",
                 BinaryOperator::GreaterThan => ">",
-                BinaryOperator::LessThan=>"<",
-                BinaryOperator::GreaterThanOrEqual=>">=",
-                BinaryOperator::LessThanOrEqual=>"<=",
-                BinaryOperator::Equal=>"==",
-                BinaryOperator::NotEqual=>"!=",
-                BinaryOperator::LogicalAnd=>"&&",
-                BinaryOperator::LogicalOr=>"||"
+                BinaryOperator::LessThan => "<",
+                BinaryOperator::GreaterThanOrEqual => ">=",
+                BinaryOperator::LessThanOrEqual => "<=",
+                BinaryOperator::Equal => "==",
+                BinaryOperator::NotEqual => "!=",
+                BinaryOperator::LogicalAnd => "&&",
+                BinaryOperator::LogicalOr => "||",
             };
             let left_str = generate_expression(left, Some(current_precedence));
             let right_str = generate_expression(right, Some(current_precedence));
@@ -255,37 +307,37 @@ fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> Stri
                 result
             }
         }
-        Expression::FunctionCall { function_name, arguments }=>
-        {
+        Expression::FunctionCall {
+            function_name,
+            arguments,
+        } => {
             let args_str = arguments
                 .iter()
-                .map(|args|generate_expression(args, None))
+                .map(|args| generate_expression(args, None))
                 .collect::<Vec<String>>()
                 .join(", ");
             format!("{}({})", function_name, args_str)
         }
-        Expression::BuiltInCall { function, argments }=>
-        {
-            let func_name = match function{
+        Expression::BuiltInCall { function, argments } => {
+            let func_name = match function {
                 BuiltInFunction::Dot => "dot",
-                BuiltInFunction::Normalize=> "normalize",
-                BuiltInFunction::Length=>"length",
-                BuiltInFunction::Mix=>"mix",
-                BuiltInFunction::Clamp=>"clamp",
-                BuiltInFunction::Texture2D=>"texture2D",
+                BuiltInFunction::Normalize => "normalize",
+                BuiltInFunction::Length => "length",
+                BuiltInFunction::Mix => "mix",
+                BuiltInFunction::Clamp => "clamp",
+                BuiltInFunction::Texture => "texture",
             };
 
             let args_str = argments
                 .iter()
-                .map(|arg|generate_expression(arg, None))
+                .map(|arg| generate_expression(arg, None))
                 .collect::<Vec<String>>()
                 .join(", ");
-            format!("{}({})",func_name,args_str)
+            format!("{}({})", func_name, args_str)
         }
-        Expression::MemberAccess { object, field }=>
-        {
-            format!("{}.{}",generate_expression(object, Some(255)),field)
-        },
+        Expression::MemberAccess { object, field } => {
+            format!("{}.{}", generate_expression(object, Some(255)), field)
+        }
         Expression::UnaryOperation { op, operand } => {
             let op_str = match op {
                 UnaryOperator::Not => "!",
@@ -294,22 +346,62 @@ fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> Stri
             // Unary prefix operators have high precedence.
             let operand_str = generate_expression(operand, Some(100)); // Using a high precedence value for the parent.
             format!("{}{}", op_str, operand_str)
-        },
-        Expression::IndexAccess { object, index }=>
-        {
+        }
+        Expression::IndexAccess { object, index } => {
             let object_str = generate_expression(&object, Some(255));
             let index_str = generate_expression(index, None);
-            format!("{}[{}]",object_str,index_str)
-        }
+            format!("{}[{}]", object_str, index_str)
+        },
+        Expression::Ternary { condition, if_true, if_false }=>
+        {
+            let condition_str = generate_expression(&condition, None);
+            let if_true_str = generate_expression(if_true, None);
+            let if_false_str = generate_expression(&if_false, None);
+
+            let result = format!("{} ? {} : {}", condition_str,if_true_str,if_false_str);
+
+            let current_op_precedence = 0;
+            let parent_op_precedence = parent_precedence.unwrap_or(0);
+
+            if current_op_precedence < parent_op_precedence {
+                format!("({})",result)
+            }else{
+                result
+            }
+        },
     }
 }
+fn generate_struct_def(struct_def: &StructDef)->String{
+    let fields_str = struct_def.fields.iter()
+        .map(|field|{
+            format!("   {} {};", generate_data_type(&field.data_type), field.name)
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
 
+    format!("struct {} {{\n{}\n}};", struct_def.name, fields_str)
+}
 fn generate_literal(literal: &LiteralValue) -> String {
     match literal {
         LiteralValue::Float(f) => format!("{:.1}", f),
         LiteralValue::Vec2(x, y) => format!("vec2({:.1}, {:.1})", x, y),
         LiteralValue::Vec3(x, y, z) => format!("vec3({:.1}, {:.1}, {:.1})", x, y, z),
-        LiteralValue::Vec4(x, y, z, w) => format!("vec4({:.1}, {:.1}, {:.1},{:.1})", x, y, z, w),
-        LiteralValue::Int(i)=>format!("{}",i)
+        LiteralValue::Vec4(x, y, z, w) => format!("vec4({:.1}, {:.1}, {:.1}, {:.1})", x, y, z, w),
+        LiteralValue::Int(i) => format!("{}", i),
+        LiteralValue::Comment(s)=>format!("//{}",s),
+        LiteralValue::Mat4(m) => {
+           let rows = m.chunks(4)
+                .map(|row_slice|{
+                        let row_values = row_slice
+                            .iter()
+                            .map(|v| format!("{:.1}",v))
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        format!("   {}", row_values)
+                })
+                .collect::<Vec<_>>()
+                .join(",\n");
+            format!("mat4(\n{}\n)",rows)
+        }
     }
 }

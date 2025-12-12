@@ -6,24 +6,25 @@
 pub struct Shader {
     pub profile: ShaderProfile,
     pub program_version: String,
+    pub structs: Vec<StructDef>,
     pub globals: Vec<GlobalVariable>,
     pub functions: Vec<Function>,
 }
-#[derive(Clone, Copy,PartialEq,Debug)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 #[allow(dead_code)]
 pub enum ShaderProfile {
     GL,
     GLES,
 }
-#[derive(Clone, Copy,PartialEq,Debug)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 #[allow(dead_code)]
-pub enum BuiltInFunction{
+pub enum BuiltInFunction {
     Dot,
     Normalize,
     Length,
     Mix,
     Clamp,
-    Texture2D,
+    Texture,
 }
 pub struct GlobalVariable {
     pub qualifier: GlobalQualifier,
@@ -43,6 +44,18 @@ pub struct Function {
     pub parameters: Vec<(DataType, String)>,
     pub body: Vec<Statement>,
 }
+pub struct StructField{
+    pub data_type: DataType,
+    pub name: String,
+}
+pub struct StructDef{
+    pub name: String,
+    pub fields: Vec<StructField>,
+}
+pub struct SwitchCase {
+    pub value: Expression,
+    pub body: Vec<Statement>,
+}
 #[allow(dead_code)]
 pub enum Statement {
     VariableDeclaration {
@@ -59,19 +72,24 @@ pub enum Statement {
         if_body: Vec<Statement>,
         else_body: Option<Vec<Statement>>,
     },
-    ForLoop{
+    SwitchStatement{
+        control_expr: Expression,
+        cases: Vec<SwitchCase>,
+        default_case: Option<Vec<Statement>>,
+    },
+    ForLoop {
         initializer: Box<Statement>,
         condition: Expression,
         update: Expression,
-        body: Vec<Statement>
+        body: Vec<Statement>,
     },
-    WhileLoop{
-        condition:Expression,
-        body:Vec<Statement>,
+    WhileLoop {
+        condition: Expression,
+        body: Vec<Statement>,
     },
-    DoLoop{
-       body:Vec<Statement>,
-       condition: Expression,
+    DoLoop {
+        body: Vec<Statement>,
+        condition: Expression,
     },
     Break,
     Continue,
@@ -92,11 +110,11 @@ pub enum Expression {
         function_name: String,
         arguments: Vec<Expression>,
     },
-    BuiltInCall{
+    BuiltInCall {
         function: BuiltInFunction,
         argments: Vec<Expression>,
     },
-    MemberAccess{
+    MemberAccess {
         object: Box<Expression>,
         field: String,
     },
@@ -104,9 +122,14 @@ pub enum Expression {
         op: UnaryOperator,
         operand: Box<Expression>,
     },
-    IndexAccess{
+    IndexAccess {
         object: Box<Expression>,
         index: Box<Expression>,
+    },
+    Ternary{
+        condition: Box<Expression>,
+        if_true: Box<Expression>,
+        if_false: Box<Expression>,
     }
 }
 #[allow(dead_code)]
@@ -125,20 +148,20 @@ pub enum BinaryOperator {
     LogicalAnd,
     LogicalOr,
 }
-impl BinaryOperator{
-    pub fn precedence(&self) -> u8{
+impl BinaryOperator {
+    pub fn precedence(&self) -> u8 {
         match self {
             BinaryOperator::Add | BinaryOperator::Subtract => 3,
             BinaryOperator::Multiply | BinaryOperator::Divide => 4,
             BinaryOperator::GreaterThan
-             | BinaryOperator::LessThan
-             | BinaryOperator::GreaterThanOrEqual
-             | BinaryOperator::LessThanOrEqual
-             | BinaryOperator::NotEqual
-             | BinaryOperator::Equal =>2,
+            | BinaryOperator::LessThan
+            | BinaryOperator::GreaterThanOrEqual
+            | BinaryOperator::LessThanOrEqual
+            | BinaryOperator::NotEqual
+            | BinaryOperator::Equal => 2,
             //논리
-            BinaryOperator::LogicalAnd=>1,
-            BinaryOperator::LogicalOr=>0,
+            BinaryOperator::LogicalAnd => 1,
+            BinaryOperator::LogicalOr => 0,
         }
     }
 }
@@ -156,11 +179,13 @@ pub enum LiteralValue {
     Vec3(f32, f32, f32),
     Vec4(f32, f32, f32, f32),
     Int(i32),
+    Comment(String),
+    Mat4([f32; 16]),
     //more...
 }
 #[allow(dead_code)]
 #[derive(Clone)]
-pub enum DataType{
+pub enum DataType {
     Void,
     Int,
     Float,
@@ -169,4 +194,6 @@ pub enum DataType{
     Vec4,
     Mat4,
     Array(Box<DataType>, usize),
+    Struct(String),
+    Sampler2D,
 }
