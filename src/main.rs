@@ -1,11 +1,16 @@
 use crate::engine::{
     engine_info::print_info,
     parser::{
-        BinaryOperator, BuiltInFunction, DataType, Expression, Function, GlobalQualifier, GlobalVariable, LiteralValue, Shader, ShaderProfile, Statement, StructDef, StructField, SwitchCase, UnaryOperator
+        BinaryOperator, BuiltInFunction, DataType, Expression, Function, GlobalQualifier,
+        GlobalVariable, LiteralValue, Precision, Shader, ShaderProfile, Statement, StructDef, StructField,
+        SwitchCase, UnaryOperator,
     },
     shader_lang::{CodeGenerator, glsl::GlslGenerator},
 };
-use std::{time::{Duration, Instant}, vec};
+use std::{
+    time::{Duration, Instant},
+    vec,
+};
 const US_THRESHOLD: u128 = 1_000;
 const MS_THRESHOLD: u128 = 1_000_000;
 mod engine;
@@ -21,60 +26,87 @@ fn main() {
     let shader_ast = Shader {
         profile: ShaderProfile::GLES,
         program_version: "300 es".to_string(),
-        structs: vec![
-            StructDef{
-                name: "Light".to_string(),
-                fields: vec![
-                    StructField{ data_type: DataType::Vec3, name: "position".to_string()},
-                    StructField{ data_type: DataType::Vec3, name: "color".to_string()},
-                    StructField{ data_type: DataType::Float, name: "intentsity".to_string()},
-                ]
-            }
-        ],
+        structs: vec![StructDef {
+            name: "Light".to_string(),
+            fields: vec![
+                StructField {
+                    precision: Precision::Default,
+                    data_type: DataType::Vec3,
+                    name: "position".to_string(),
+                },
+                StructField {
+                    precision: Precision::Default,
+                    data_type: DataType::Vec3,
+                    name: "color".to_string(),
+                },
+                StructField {
+                    precision: Precision::High,
+                    data_type: DataType::Float,
+                    name: "intensity".to_string(),
+                },
+            ],
+        }],
         globals: vec![
             GlobalVariable {
                 qualifier: GlobalQualifier::Uniform,
+                precision: Precision::Default,
                 data_type: DataType::Vec4,
                 name: "u_color".to_string(),
             },
             GlobalVariable {
                 qualifier: GlobalQualifier::Attribute,
+                precision: Precision::Default,
                 data_type: DataType::Vec3,
                 name: "a_position".to_string(),
             },
             GlobalVariable {
                 qualifier: GlobalQualifier::Uniform,
+                precision: Precision::Medium,
                 data_type: DataType::Float,
                 name: "u_time".to_string(),
             },
             GlobalVariable {
                 qualifier: GlobalQualifier::Varying,
+                precision: Precision::Default,
                 data_type: DataType::Vec3,
                 name: "v_normal".to_string(),
             },
-            // Add array global
             GlobalVariable {
                 qualifier: GlobalQualifier::Uniform,
+                precision: Precision::Default,
                 data_type: DataType::Array(Box::new(DataType::Float), 5),
                 name: "my_float_array".to_string(),
             },
-            //Matrix
             GlobalVariable {
                 qualifier: GlobalQualifier::Uniform,
+                precision: Precision::Default,
                 data_type: DataType::Mat4,
                 name: "u_projectionMatrix".to_string(),
             },
-            //Texture
-            GlobalVariable{
+            GlobalVariable {
                 qualifier: GlobalQualifier::Uniform,
+                precision: Precision::Default,
                 data_type: DataType::Sampler2D,
-                name: "u_sampler".to_string()
+                name: "u_sampler".to_string(),
+            },
+            GlobalVariable {
+                qualifier: GlobalQualifier::Uniform,
+                precision: Precision::Default,
+                data_type: DataType::Struct("Light".to_string()),
+                name: "u_light".to_string(),
             },
             GlobalVariable{
-                qualifier: GlobalQualifier::Uniform,
-                data_type: DataType::Struct("Light".to_string()),
-                name: "u_light".to_string()
-            }
+                qualifier: GlobalQualifier::In,
+                precision: Precision::Default,
+                data_type: DataType::Vec4,
+                name: "v_color_in".to_string()
+            },
+            GlobalVariable{
+                qualifier: GlobalQualifier::Out,
+                precision: Precision::Default,
+                data_type: DataType::Vec4,
+                name: "fragColor".to_string()
+            },
         ],
         functions: vec![
             Function {
@@ -82,14 +114,13 @@ fn main() {
                 return_type: DataType::Void,
                 parameters: vec![],
                 body: vec![
-                    // Keep existing tests, but remove the bad return
                     Statement::VariableDeclaration {
                         data_type: DataType::Float,
                         name: "temp".to_string(),
                         initializer: Some(Expression::Literal(LiteralValue::Float(1.0))),
                     },
                     Statement::Assignment {
-                        target: "temp".to_string(),
+                        target: Expression::Variable("temp".to_string()),
                         expression: Expression::BinaryOperation {
                             op: BinaryOperator::Multiply,
                             left: Box::new(Expression::Variable("u_time".to_string())),
@@ -111,15 +142,14 @@ fn main() {
                             }),
                         },
                         if_body: vec![Statement::Assignment {
-                            target: "u_color".to_string(),
+                            target: Expression::Variable("u_color".to_string()),
                             expression: Expression::Literal(LiteralValue::Vec4(1.0, 0.0, 0.0, 1.0)),
                         }],
                         else_body: Some(vec![Statement::Assignment {
-                            target: "u_color".to_string(),
+                            target: Expression::Variable("u_color".to_string()),
                             expression: Expression::Literal(LiteralValue::Vec4(0.0, 1.0, 0.0, 1.0)),
                         }]),
                     },
-                    // RETURN STATEMENT REMOVED
                     Statement::VariableDeclaration {
                         data_type: DataType::Vec3,
                         name: "normalized_pos".to_string(),
@@ -154,12 +184,11 @@ fn main() {
                             }),
                         },
                         if_body: vec![Statement::Assignment {
-                            target: "u_color".to_string(),
+                            target: Expression::Variable("u_color".to_string()),
                             expression: Expression::Literal(LiteralValue::Vec4(0.0, 0.0, 1.0, 1.0)),
                         }],
                         else_body: None,
                     },
-                    // Add new array test
                     Statement::VariableDeclaration {
                         data_type: DataType::Float,
                         name: "array_element".to_string(),
@@ -177,7 +206,7 @@ fn main() {
                         ]))),
                     },
                     Statement::Assignment {
-                        target: "gl_Position".to_string(),
+                        target: Expression::Variable("gl_Position".to_string()),
                         expression: Expression::BinaryOperation {
                             op: BinaryOperator::Multiply,
                             left: Box::new(Expression::Variable("u_projectionMatrix".to_string())),
@@ -202,7 +231,7 @@ fn main() {
                                 value: Expression::Literal(LiteralValue::Int(0)),
                                 body: vec![
                                     Statement::Assignment {
-                                        target: "u_color".to_string(),
+                                        target: Expression::Variable("u_color".to_string()),
                                         expression: Expression::Literal(LiteralValue::Vec4(
                                             1.0, 0.0, 0.0, 1.0,
                                         )),
@@ -214,7 +243,7 @@ fn main() {
                                 value: Expression::Literal(LiteralValue::Int(1)),
                                 body: vec![
                                     Statement::Assignment {
-                                        target: "u_color".to_string(),
+                                        target: Expression::Variable("u_color".to_string()),
                                         expression: Expression::Literal(LiteralValue::Vec4(
                                             0.0, 1.0, 0.0, 1.0,
                                         )),
@@ -226,7 +255,7 @@ fn main() {
                                 value: Expression::Literal(LiteralValue::Int(2)),
                                 body: vec![
                                     Statement::Assignment {
-                                        target: "u_color".to_string(),
+                                        target: Expression::Variable("u_color".to_string()),
                                         expression: Expression::Literal(LiteralValue::Vec4(
                                             0.0, 0.0, 1.0, 1.0,
                                         )),
@@ -237,7 +266,7 @@ fn main() {
                         ],
                         default_case: Some(vec![
                             Statement::Assignment {
-                                target: "u_color".to_string(),
+                                target: Expression::Variable("u_color".to_string()),
                                 expression: Expression::Literal(LiteralValue::Vec4(
                                     0.0, 0.0, 1.0, 1.0,
                                 )),
@@ -258,42 +287,95 @@ fn main() {
                             if_false: Box::new(Expression::Literal(LiteralValue::Float(0.0))),
                         }),
                     },
-                    Statement::VariableDeclaration { 
-                        data_type: DataType::Vec2, 
-                        name: "v_texCoord".to_string(), 
+                    Statement::VariableDeclaration {
+                        data_type: DataType::Vec2,
+                        name: "v_texCoord".to_string(),
                         initializer: Some(Expression::Literal(LiteralValue::Vec2(0.5, 0.5))),
                     },
-                    Statement::Assignment { 
-                        target: "u_color".to_string(), 
+                    Statement::Assignment {
+                        target: Expression::Variable("u_color".to_string()),
                         expression: Expression::BuiltInCall {
                             function: BuiltInFunction::Texture,
                             argments: vec![
                                 Expression::Variable("u_sampler".to_string()),
-                                Expression::Variable("v_texCoord".to_string())
-                            ] 
-                        } 
+                                Expression::Variable("v_texCoord".to_string()),
+                            ],
+                        },
                     },
-                    Statement::VariableDeclaration { 
-                        data_type: DataType::Float, 
-                        name: "light_intensity".to_string(), 
-                        initializer: Some(
-                            Expression::MemberAccess {
-                                object: Box::new(Expression::Variable("u_light".to_string())), 
-                                field: "intensity".to_string()
-                            }
-                        ) 
+                    Statement::VariableDeclaration {
+                        data_type: DataType::Float,
+                        name: "light_intensity".to_string(),
+                        initializer: Some(Expression::MemberAccess {
+                            object: Box::new(Expression::Variable("u_light".to_string())),
+                            field: "intensity".to_string(),
+                        }),
                     },
-                    //test 1+1
-                    Statement::VariableDeclaration{
+                    Statement::VariableDeclaration {
+                        data_type: DataType::Struct("Light".to_string()),
+                        name: "my_light_instance".to_string(),
+                        initializer: Some(Expression::StructConst {
+                            struct_name: "Light".to_string(),
+                            arguments: vec![
+                                Expression::Literal(LiteralValue::Vec3(0.0, 0.0, 0.0)),
+                                Expression::Literal(LiteralValue::Vec3(1.0, 0.0, 0.0)),
+                                Expression::Literal(LiteralValue::Float(0.8)),
+                            ],
+                        }),
+                    },
+                    Statement::VariableDeclaration {
                         data_type: DataType::Int,
-                        name:"some".to_string(),
-                        initializer: Some(
-                            Expression::BinaryOperation { 
-                                op: BinaryOperator::Add, 
-                                left: Box::new(Expression::Literal(LiteralValue::Int(1))),
-                                right: Box::new(Expression::Literal(LiteralValue::Int(1))), 
-                            }
-                        )
+                        name: "some".to_string(),
+                        initializer: Some(Expression::BinaryOperation {
+                            op: BinaryOperator::Add,
+                            left: Box::new(Expression::Literal(LiteralValue::Int(1))),
+                            right: Box::new(Expression::Literal(LiteralValue::Int(1))),
+                        }),
+                    },
+                    Statement::VariableDeclaration {
+                        data_type: DataType::Float,
+                        name: "sine".to_string(),
+                        initializer: Some(Expression::BuiltInCall {
+                            function: BuiltInFunction::Sin,
+                            argments: vec![Expression::Variable("u_time".to_string())],
+                        }),
+                    },
+                    Statement::VariableDeclaration {
+                        data_type: DataType::Float,
+                        name: "cosine".to_string(),
+                        initializer: Some(Expression::BuiltInCall {
+                            function: BuiltInFunction::Cos,
+                            argments: vec![Expression::Variable("u_time".to_string())],
+                        }),
+                    },
+                    Statement::VariableDeclaration {
+                        data_type: DataType::Float,
+                        name: "tangent".to_string(),
+                        initializer: Some(Expression::BuiltInCall {
+                            function: BuiltInFunction::Tan,
+                            argments: vec![Expression::Variable("u_time".to_string())],
+                        }),
+                    },
+                    Statement::VariableDeclaration {
+                        data_type: DataType::Float,
+                        name: "power".to_string(),
+                        initializer: Some(Expression::BuiltInCall {
+                            function: BuiltInFunction::Pow,
+                            argments: vec![
+                                Expression::Literal(LiteralValue::Float(1.0)),
+                                Expression::Literal(LiteralValue::Float(2.0)),
+                            ],
+                        }),
+                    },
+                    Statement::Assignment {
+                        target: Expression::Variable("fragColor".to_string()),
+                        expression: Expression::Variable("v_color_in".to_string())
+                    },
+                    Statement::Assignment {
+                        target: Expression::MemberAccess{
+                            object: Box::new(Expression::Variable("u_color".to_string())),
+                            field: "rgb".to_string(),
+                        },
+                        expression: Expression::Literal(LiteralValue::Vec3(1.0,1.0,1.0)),
                     }
                 ],
             },

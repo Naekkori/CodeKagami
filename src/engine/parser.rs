@@ -25,9 +25,14 @@ pub enum BuiltInFunction {
     Mix,
     Clamp,
     Texture,
+    Sin,
+    Cos,
+    Tan,
+    Pow,
 }
 pub struct GlobalVariable {
     pub qualifier: GlobalQualifier,
+    pub precision: Precision,
     pub data_type: DataType,
     pub name: String,
 }
@@ -36,6 +41,8 @@ pub enum GlobalQualifier {
     Uniform,
     Varying,
     Attribute,
+    In,
+    Out,
 }
 
 pub struct Function {
@@ -45,6 +52,7 @@ pub struct Function {
     pub body: Vec<Statement>,
 }
 pub struct StructField{
+    pub precision: Precision,
     pub data_type: DataType,
     pub name: String,
 }
@@ -64,7 +72,7 @@ pub enum Statement {
         initializer: Option<Expression>,
     },
     Assignment {
-        target: String,
+        target: Expression,
         expression: Expression,
     },
     IfStatement {
@@ -130,6 +138,10 @@ pub enum Expression {
         condition: Box<Expression>,
         if_true: Box<Expression>,
         if_false: Box<Expression>,
+    },
+    StructConst{
+        struct_name: String,
+        arguments: Vec<Expression>,
     }
 }
 #[allow(dead_code)]
@@ -164,6 +176,15 @@ impl BinaryOperator {
             BinaryOperator::LogicalOr => 0,
         }
     }
+}
+
+#[derive(Clone,Copy,PartialEq,Debug)]
+#[allow(dead_code)]
+pub enum Precision {
+    High,
+    Medium,
+    Low,
+    Default,
 }
 
 #[allow(dead_code)]
