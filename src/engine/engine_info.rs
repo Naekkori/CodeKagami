@@ -6,7 +6,6 @@ struct Package {
     name: String,
     version: String,
     edition: String,
-    description: String,
     authors: Vec<String>,
 }
 
@@ -34,8 +33,8 @@ pub fn print_info() {
         println!("{}", logo_art.trim_start());
     }
     println!(
-        "{} - {}v {}",
-        config.package.name, config.package.version, config.package.description
+        "{} - {}v",
+        config.package.name, config.package.version
     );
     println!("by {}", config.package.authors.join(", "));
     println!("RustEdition: {}", config.package.edition);
@@ -45,5 +44,5 @@ pub fn get_version() ->String{
     let toml_content =
         fs::read_to_string("Cargo.toml").expect("Something went wrong reading the file");
     let config: Config = toml::from_str(&toml_content).expect("Failed to parse TOML");
-    format!("{} {}",config.package.version,config.package.description)
+    format!("{}",config.package.version)
 }
