@@ -16,42 +16,9 @@ fn main() {
     print_info();
     println!("Shader Code Generation Test");
     /* 테스트 */
-
-    let json_input_str = r#"{
-        "profile": "GLES",
-        "program_version": "300 es",
-        "structs": [],
-        "globals": [
-            {
-            "qualifier": "Uniform",
-            "precision": "High",
-            "data_type": "Mat4",
-            "name": "u_MVPMatrix"
-            }
-        ],
-        "functions": [
-            {
-            "name": "main",
-            "return_type": "Void",
-            "parameters": [],
-            "body": [
-                {
-                "type": "VariableDeclaration",
-                "data_type": "Float",
-                "name": "myFloat",
-                "initializer": { "type": "Literal", "Float": 123.45 }
-                },
-                {
-                "type": "Assignment",
-                "target": { "type": "Variable", "name": "v_TexCoord" },
-                "expression": { "type": "Variable", "name": "a_TexCoord" }
-                }
-            ]
-            }
-        ]
-        }"#;
-
-    let shader_ast: Shader =serde_json::from_str(json_input_str).expect("Failed to parse shader AST from JSON");
+    let test_jsonfile = "src/test_ast.json";
+    let json_input_str = std::fs::read_to_string(test_jsonfile).expect("Failed to read file");
+    let shader_ast: Shader =serde_json::from_str(json_input_str.as_str()).expect("Failed to parse shader AST from JSON");
 
     let start_time = Instant::now();
     let generated_glsl = GlslGenerator::generate(&shader_ast);

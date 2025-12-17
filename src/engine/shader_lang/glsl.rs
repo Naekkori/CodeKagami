@@ -285,8 +285,8 @@ fn generate_statement(statement: &Statement) -> String {
 
             format!("switch ({}) {{\n{}\n}}", control_str, indented_final_body)
         }
-        Statement::Return(expr) => {
-            format!("return {};", generate_expression(expr, None))
+        Statement::Return { value } => {
+            format!("return {};", generate_expression(value, None))
         }
         Statement::Break => "break;".to_string(),
         Statement::Continue => "continue;".to_string(),
@@ -298,7 +298,7 @@ fn generate_statement(statement: &Statement) -> String {
 fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> String {
     match expr {
         Expression::Literal(literal) => generate_literal(&literal),
-        Expression::Variable(name) => name.clone(),
+        Expression::Variable{name}=> name.clone(),
         Expression::BinaryOperation { op, left, right } => {
             let current_precedence = op.precedence();
             let op_str = match op {

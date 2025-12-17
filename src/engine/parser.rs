@@ -112,7 +112,9 @@ pub enum Statement {
     Break,
     Continue,
     Discard,
-    Return(Expression),
+    Return{
+        value: Expression
+    },
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -120,7 +122,9 @@ pub enum Statement {
 #[allow(dead_code)]
 pub enum Expression {
     Literal(LiteralValue),
-    Variable(String),
+    Variable { 
+        name: String 
+    },
     BinaryOperation {
         op: BinaryOperator,
         left: Box<Expression>,
