@@ -1,8 +1,11 @@
+use serde::{Serialize, Deserialize};
+
 /**
  * Kagami Shader Parser
  * Blockly to Shader
  */
 
+#[derive(Serialize, Deserialize)]
 pub struct Shader {
     pub profile: ShaderProfile,
     pub program_version: String,
@@ -10,13 +13,12 @@ pub struct Shader {
     pub globals: Vec<GlobalVariable>,
     pub functions: Vec<Function>,
 }
-#[derive(Clone, Copy, PartialEq, Debug)]
-#[allow(dead_code)]
-pub enum ShaderProfile {
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+pub enum  ShaderProfile{
     GL,
     GLES,
 }
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[allow(dead_code)]
 pub enum BuiltInFunction {
     Dot,
@@ -30,12 +32,14 @@ pub enum BuiltInFunction {
     Tan,
     Pow,
 }
+#[derive(Serialize, Deserialize)]
 pub struct GlobalVariable {
     pub qualifier: GlobalQualifier,
     pub precision: Precision,
     pub data_type: DataType,
     pub name: String,
 }
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[allow(dead_code)]
 pub enum GlobalQualifier {
     Uniform,
@@ -45,25 +49,31 @@ pub enum GlobalQualifier {
     Out,
 }
 
+#[derive(Serialize, Deserialize)]
 pub struct Function {
     pub name: String,
     pub return_type: DataType,
     pub parameters: Vec<(DataType, String)>,
     pub body: Vec<Statement>,
 }
+#[derive(Serialize, Deserialize)]
 pub struct StructField{
     pub precision: Precision,
     pub data_type: DataType,
     pub name: String,
 }
+#[derive(Serialize, Deserialize)]
 pub struct StructDef{
     pub name: String,
     pub fields: Vec<StructField>,
 }
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct SwitchCase {
     pub value: Expression,
     pub body: Vec<Statement>,
 }
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
 #[allow(dead_code)]
 pub enum Statement {
     VariableDeclaration {
@@ -105,6 +115,8 @@ pub enum Statement {
     Return(Expression),
 }
 
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
 #[allow(dead_code)]
 pub enum Expression {
     Literal(LiteralValue),
@@ -144,6 +156,7 @@ pub enum Expression {
         arguments: Vec<Expression>,
     }
 }
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[allow(dead_code)]
 pub enum BinaryOperator {
     Add,
@@ -178,7 +191,7 @@ impl BinaryOperator {
     }
 }
 
-#[derive(Clone,Copy,PartialEq,Debug)]
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[allow(dead_code)]
 pub enum Precision {
     High,
@@ -187,12 +200,14 @@ pub enum Precision {
     Default,
 }
 
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[allow(dead_code)]
 pub enum UnaryOperator {
     Not,    // !
     Negate, // -
 }
 
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[allow(dead_code)]
 pub enum LiteralValue {
     Float(f32),
@@ -204,8 +219,8 @@ pub enum LiteralValue {
     Mat4([f32; 16]),
     //more...
 }
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(dead_code)]
-#[derive(Clone)]
 pub enum DataType {
     Void,
     Int,
