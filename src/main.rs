@@ -1,14 +1,10 @@
 use crate::engine::{
     engine_info::print_info,
-    parser::{
-        Shader
-    },
+    parser::Shader,
     shader_lang::{CodeGenerator, glsl::GlslGenerator},
 };
 use serde_json;
-use std::{
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 const US_THRESHOLD: u128 = 1_000;
 const MS_THRESHOLD: u128 = 1_000_000;
 mod engine;
@@ -22,14 +18,40 @@ fn main() {
     /* 테스트 */
 
     let json_input_str = r#"{
-  "profile": "GLES",
-  "program_version": "300 es",
-  "structs": [],
-  "globals": [],
-  "functions": []
-}"#;
+        "profile": "GLES",
+        "program_version": "300 es",
+        "structs": [],
+        "globals": [
+            {
+            "qualifier": "Uniform",
+            "precision": "High",
+            "data_type": "Mat4",
+            "name": "u_MVPMatrix"
+            }
+        ],
+        "functions": [
+            {
+            "name": "main",
+            "return_type": "Void",
+            "parameters": [],
+            "body": [
+                {
+                "type": "VariableDeclaration",
+                "data_type": "Float",
+                "name": "myFloat",
+                "initializer": { "type": "Literal", "Float": 123.45 }
+                },
+                {
+                "type": "Assignment",
+                "target": { "type": "Variable", "name": "v_TexCoord" },
+                "expression": { "type": "Variable", "name": "a_TexCoord" }
+                }
+            ]
+            }
+        ]
+        }"#;
 
-    let shader_ast: Shader = serde_json::from_str(json_input_str).expect("Failed to parse shader AST from JSON");
+    let shader_ast: Shader =serde_json::from_str(json_input_str).expect("Failed to parse shader AST from JSON");
 
     let start_time = Instant::now();
     let generated_glsl = GlslGenerator::generate(&shader_ast);
