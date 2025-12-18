@@ -2,10 +2,10 @@ use crate::engine::{
     engine_info::get_version,
     parser::{
         BinaryOperator, BuiltInFunction, DataType, Expression, Function, GlobalQualifier,
-        GlobalVariable, LiteralValue, Precision, Shader, ShaderProfile, Statement, StructDef,
-        UnaryOperator,
+        GlobalVariable, LiteralValue, Precision, Shader, ShaderProfile, ShaderType, Statement,
+        StructDef, UnaryOperator,
     },
-    shader_lang::CodeGenerator,
+    shader_lang::{CodeGenerator, glsl},
 };
 
 pub struct GlslGenerator;
@@ -36,6 +36,11 @@ impl CodeGenerator for GlslGenerator {
         }
         glsl_code.push_str("\n");
 
+        if shader.shader_type == ShaderType::Fragment {
+            glsl_code.push_str("\n// Auto-generated output for ES 3.0\n");
+            glsl_code.push_str("layout(location = 0) out vec4 _k_out_color;\n");
+        }
+
         for function in &shader.functions {
             glsl_code.push_str(&generate_function(function));
             glsl_code.push_str("\n");
@@ -54,6 +59,9 @@ fn generate_data_type(data_type: &DataType) -> String {
         DataType::Vec3 => "vec3".to_string(),
         DataType::Vec4 => "vec4".to_string(),
         DataType::Mat4 => "mat4".to_string(),
+        DataType::Mat3 => "mat3".to_string(),
+        DataType::Uint => "uint".to_string(),
+        DataType::SamplerCube => "samplerCube".to_string(),
         DataType::Sampler2D => "sampler2D".to_string(),
         DataType::Struct(name) => name.clone(),
     }
@@ -298,7 +306,7 @@ fn generate_statement(statement: &Statement) -> String {
 fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> String {
     match expr {
         Expression::Literal(literal) => generate_literal(&literal),
-        Expression::Variable{name}=> name.clone(),
+        Expression::Variable { name } => name.clone(),
         Expression::BinaryOperation { op, left, right } => {
             let current_precedence = op.precedence();
             let op_str = match op {

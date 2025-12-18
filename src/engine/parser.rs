@@ -9,9 +9,15 @@ use serde::{Serialize, Deserialize};
 pub struct Shader {
     pub profile: ShaderProfile,
     pub program_version: String,
+    pub shader_type: ShaderType,
     pub structs: Vec<StructDef>,
     pub globals: Vec<GlobalVariable>,
     pub functions: Vec<Function>,
+}
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+pub enum ShaderType {
+    Vertex,
+    Fragment
 }
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub enum  ShaderProfile{
@@ -232,6 +238,9 @@ pub enum DataType {
     Vec3,
     Vec4,
     Mat4,
+    Mat3,
+    Uint,
+    SamplerCube,
     Array(Box<DataType>, usize),
     Struct(String),
     Sampler2D,
