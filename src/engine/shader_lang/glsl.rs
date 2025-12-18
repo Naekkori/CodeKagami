@@ -22,6 +22,7 @@ impl CodeGenerator for GlslGenerator {
         glsl_code.push_str(&format!("#version {}\n\n", shader.program_version));
         if shader.profile == ShaderProfile::GLES {
             glsl_code.push_str("precision mediump float;\n\n");
+            glsl_code.push_str("precision mediump int;\n\n");
         }
 
         for struct_def in &shader.structs {
@@ -67,10 +68,9 @@ fn generate_array_specifier(data_type: &DataType) -> String {
 fn generate_qualifier(qualifier: &GlobalQualifier) -> String {
     match qualifier {
         GlobalQualifier::Uniform => "uniform".to_string(),
-        GlobalQualifier::Varying => "varying".to_string(),
-        GlobalQualifier::Attribute => "attribute".to_string(),
         GlobalQualifier::In => "in".to_string(),
         GlobalQualifier::Out => "out".to_string(),
+        GlobalQualifier::Const => "const".to_string(),
     }
 }
 

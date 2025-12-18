@@ -13,9 +13,7 @@
   ],
   "globals": [
     { "qualifier": "Uniform", "precision": "Default", "data_type": "Vec4", "name": "u_color" },
-    { "qualifier": "Attribute", "precision": "Default", "data_type": "Vec3", "name": "a_position" },
     { "qualifier": "Uniform", "precision": "Medium", "data_type": "Float", "name": "u_time" },
-    { "qualifier": "Varying", "precision": "Default", "data_type": "Vec3", "name": "v_normal" },
     { "qualifier": "Uniform", "precision": "Default", "data_type": { "Array": ["Float", 5] }, "name": "my_float_array" },
     { "qualifier": "Uniform", "precision": "Default", "data_type": "Mat4", "name": "u_projectionMatrix" },
     { "qualifier": "Uniform", "precision": "Default", "data_type": "Sampler2D", "name": "u_sampler" },

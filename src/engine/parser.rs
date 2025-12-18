@@ -43,10 +43,9 @@ pub struct GlobalVariable {
 #[allow(dead_code)]
 pub enum GlobalQualifier {
     Uniform,
-    Varying,
-    Attribute,
     In,
     Out,
+    Const
 }
 
 #[derive(Serialize, Deserialize)]
