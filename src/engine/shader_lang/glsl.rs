@@ -3,7 +3,7 @@ use crate::engine::{
     parser::{
         BinaryOperator, BuiltInFunction, DataType, Expression, Function, GlobalQualifier,
         GlobalVariable, LiteralValue, Precision, Shader, ShaderProfile, ShaderType, Statement,
-        StructDef, UnaryOperator,
+        StructDef,UnaryOperator, InterpolationQualifier
     },
     shader_lang::CodeGenerator,
 };
@@ -38,7 +38,7 @@ impl CodeGenerator for GlslGenerator {
         }
 
         for global in &shader.globals {
-            writeln!(&mut buffer, "{};", &generate_global_variable(global)?)
+            writeln!(&mut buffer, "{};", &generate_global_variable(global))
                 .map_err(|e| e.to_string())?;
         }
         writeln!(&mut buffer).map_err(|e| e.to_string())?;
@@ -102,15 +102,28 @@ fn generate_qualifier(qualifier: &GlobalQualifier) -> Result<String, String> {
     }
 }
 
-fn generate_global_variable(variable: &GlobalVariable) -> Result<String, String> {
-    Ok(format!(
-        "{} {}{} {}{}",
-        generate_qualifier(&variable.qualifier)?,
+fn generate_global_variable(variable: &GlobalVariable) -> String {
+    let mut layout_str = String::new();
+    
+    // [추가] Layout 처리
+    if let Some(loc) = variable.layout_location {
+        layout_str = format!("layout(location = {}) ", loc);
+    }
+
+    // [추가] Flat interpolation (Int형 Varying은 필수)
+    if let Some(InterpolationQualifier::Flat) = variable.interpolation {
+        layout_str.push_str("flat ");
+    }
+
+    format!(
+        "{}{} {}{} {}{}",
+        layout_str, // 맨 앞에 추가
+        generate_qualifier(&variable.qualifier).unwrap(),
         generate_precision(&variable.precision),
         generate_data_type(&variable.data_type),
         variable.name,
         generate_array_specifier(&variable.data_type)
-    ))
+    )
 }
 
 fn generate_function(function: &Function) -> String {
