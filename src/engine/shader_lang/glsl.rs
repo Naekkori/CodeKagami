@@ -5,7 +5,7 @@ use crate::engine::{
         GlobalVariable, LiteralValue, Precision, Shader, ShaderProfile, ShaderType, Statement,
         StructDef, UnaryOperator,
     },
-    shader_lang::{CodeGenerator, glsl},
+    shader_lang::{CodeGenerator},
 };
 
 pub struct GlslGenerator;
@@ -306,7 +306,13 @@ fn generate_statement(statement: &Statement) -> String {
 fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> String {
     match expr {
         Expression::Literal(literal) => generate_literal(&literal),
-        Expression::Variable { name } => name.clone(),
+        Expression::Variable { name } => {
+            if name == "gl_FragCoord" {
+                "_k_out_color".to_string()
+            } else {
+                name.clone()
+            }
+        }
         Expression::BinaryOperation { op, left, right } => {
             let current_precedence = op.precedence();
             let op_str = match op {

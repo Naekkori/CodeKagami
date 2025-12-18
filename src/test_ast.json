@@ -1,4 +1,5 @@
 {
+  "shader_type":"Fragment",
   "profile": "GLES",
   "program_version": "300 es",
   "structs": [
