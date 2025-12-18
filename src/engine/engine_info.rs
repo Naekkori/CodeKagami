@@ -41,8 +41,6 @@ pub fn print_info() {
     println!("the Code Translation Engine");
 }
 pub fn get_version() ->String{
-    let toml_content =
-        fs::read_to_string("Cargo.toml").expect("Something went wrong reading the file");
-    let config: Config = toml::from_str(&toml_content).expect("Failed to parse TOML");
-    format!("{}",config.package.version)
+    // Wasm 환경에서는 런타임 파일 접근이 불가능하므로, 컴파일 타임에 환경 변수를 사용합니다.
+    env!("CARGO_PKG_VERSION").to_string()
 }

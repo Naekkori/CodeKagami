@@ -21,10 +21,10 @@ fn main() {
     let shader_ast: Shader =serde_json::from_str(json_input_str.as_str()).expect("Failed to parse shader AST from JSON");
 
     let start_time = Instant::now();
-    let generated_glsl = GlslGenerator::generate(&shader_ast);
+    let generated_glsl = GlslGenerator::generate(&shader_ast).expect("Failed to generate GLSL");
     let end_time = Instant::now();
     let elaps_time = end_time.duration_since(start_time);
-    println!("{}", generated_glsl);
+    println!("\n{}", generated_glsl);
     println!("Elapsed At {}", format_duration(elaps_time));
     print!("======== ShaderCode Generation Complete ========\n");
 }

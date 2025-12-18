@@ -1,3 +1,5 @@
+#[allow(unused_imports)]
+use std::{fmt::{self, Write as FmtWrite}, io::Write};
 use crate::engine::{
     engine_info::get_version,
     parser::{
@@ -11,41 +13,38 @@ use crate::engine::{
 pub struct GlslGenerator;
 
 impl CodeGenerator for GlslGenerator {
-    fn generate(shader: &Shader) -> String {
-        let mut glsl_code = String::new();
+    fn generate(shader: &Shader) -> Result<String, String> {
+        let mut buffer = Vec::new();
         //생성로직
         let version_str = get_version();
-        glsl_code.push_str(&format!(
-            "//Generator:EntryShaderLanguage (ENSL)\n//Version:{}\n",
-            version_str
-        ));
-        glsl_code.push_str(&format!("#version {}\n\n", shader.program_version));
+        writeln!(&mut buffer, "//Generator:EntryShaderLanguage (ENSL)").map_err(|e| e.to_string())?;
+        writeln!(&mut buffer, "//Version:{}", version_str).map_err(|e| e.to_string())?;
+        writeln!(&mut buffer, "#version {}\n", shader.program_version).map_err(|e| e.to_string())?;
+
         if shader.profile == ShaderProfile::GLES {
-            glsl_code.push_str("precision mediump float;\n\n");
-            glsl_code.push_str("precision mediump int;\n\n");
+            writeln!(&mut buffer, "precision mediump float;").map_err(|e| e.to_string())?;
+            writeln!(&mut buffer, "precision mediump int;\n").map_err(|e| e.to_string())?;
         }
 
         for struct_def in &shader.structs {
-            glsl_code.push_str(&generate_struct_def(struct_def));
-            glsl_code.push_str("\n\n");
+            write!(&mut buffer, "{}", &generate_struct_def(struct_def)).map_err(|e| e.to_string())?;
+            writeln!(&mut buffer, "\n").map_err(|e| e.to_string())?;
         }
 
         for global in &shader.globals {
-            glsl_code.push_str(&generate_global_variable(global));
-            glsl_code.push_str(";\n");
+            writeln!(&mut buffer, "{};", &generate_global_variable(global)?).map_err(|e| e.to_string())?;
         }
-        glsl_code.push_str("\n");
+        writeln!(&mut buffer).map_err(|e| e.to_string())?;
 
         if shader.shader_type == ShaderType::Fragment {
-            glsl_code.push_str("\n// Auto-generated output for ES 3.0\n");
-            glsl_code.push_str("layout(location = 0) out vec4 _k_out_color;\n");
+            writeln!(&mut buffer, "\n// Auto-generated output for ES 3.0").map_err(|e| e.to_string())?;
+            writeln!(&mut buffer, "layout(location = 0) out vec4 _k_out_color;").map_err(|e| e.to_string())?;
         }
 
         for function in &shader.functions {
-            glsl_code.push_str(&generate_function(function));
-            glsl_code.push_str("\n");
+            writeln!(buffer, "{}\n", &generate_function(function)).map_err(|e| e.to_string())?;
         }
-        glsl_code
+        String::from_utf8(buffer).map_err(|e| e.to_string())
     }
 }
 
@@ -73,24 +72,24 @@ fn generate_array_specifier(data_type: &DataType) -> String {
         String::new()
     }
 }
-fn generate_qualifier(qualifier: &GlobalQualifier) -> String {
+fn generate_qualifier(qualifier: &GlobalQualifier) -> Result<String, String> {
     match qualifier {
-        GlobalQualifier::Uniform => "uniform".to_string(),
-        GlobalQualifier::In => "in".to_string(),
-        GlobalQualifier::Out => "out".to_string(),
-        GlobalQualifier::Const => "const".to_string(),
+        GlobalQualifier::Uniform => Ok("uniform".to_string()),
+        GlobalQualifier::In => Ok("in".to_string()),
+        GlobalQualifier::Out => Ok("out".to_string()),
+        GlobalQualifier::Const => Ok("const".to_string()),
     }
 }
 
-fn generate_global_variable(variable: &GlobalVariable) -> String {
-    format!(
+fn generate_global_variable(variable: &GlobalVariable) -> Result<String, String> {
+    Ok(format!(
         "{} {}{} {}{}",
-        generate_qualifier(&variable.qualifier),
+        generate_qualifier(&variable.qualifier)?,
         generate_precision(&variable.precision),
         generate_data_type(&variable.data_type),
         variable.name,
         generate_array_specifier(&variable.data_type)
-    )
+    ))
 }
 
 fn generate_function(function: &Function) -> String {
@@ -449,10 +448,24 @@ fn generate_precision(precision: &Precision) -> String {
 }
 fn generate_literal(literal: &LiteralValue) -> String {
     match literal {
-        LiteralValue::Float(f) => format!("{:.1}", f),
-        LiteralValue::Vec2(x, y) => format!("vec2({:.1}, {:.1})", x, y),
-        LiteralValue::Vec3(x, y, z) => format!("vec3({:.1}, {:.1}, {:.1})", x, y, z),
-        LiteralValue::Vec4(x, y, z, w) => format!("vec4({:.1}, {:.1}, {:.1}, {:.1})", x, y, z, w),
+        LiteralValue::Float(f) => {
+            let s = f.to_string();
+            if s.contains('.') { s } else { format!("{}.0", s) }
+        }
+        LiteralValue::Vec2(x, y) => format!("vec2({}, {})", generate_literal(&LiteralValue::Float(*x)), generate_literal(&LiteralValue::Float(*y))),
+        LiteralValue::Vec3(x, y, z) => format!(
+            "vec3({}, {}, {})",
+            generate_literal(&LiteralValue::Float(*x)),
+            generate_literal(&LiteralValue::Float(*y)),
+            generate_literal(&LiteralValue::Float(*z))
+        ),
+        LiteralValue::Vec4(x, y, z, w) => format!(
+            "vec4({}, {}, {}, {})",
+            generate_literal(&LiteralValue::Float(*x)),
+            generate_literal(&LiteralValue::Float(*y)),
+            generate_literal(&LiteralValue::Float(*z)),
+            generate_literal(&LiteralValue::Float(*w))
+        ),
         LiteralValue::Int(i) => format!("{}", i),
         LiteralValue::Comment(s) => format!("//{}", s),
         LiteralValue::Mat4(m) => {
@@ -461,7 +474,7 @@ fn generate_literal(literal: &LiteralValue) -> String {
                 .map(|row_slice| {
                     let row_values = row_slice
                         .iter()
-                        .map(|v| format!("{:.1}", v))
+                        .map(|v| generate_literal(&LiteralValue::Float(*v)))
                         .collect::<Vec<_>>()
                         .join(", ");
                     format!("   {}", row_values)
