@@ -1,5 +1,3 @@
-#[allow(unused_imports)]
-use std::{fmt::{self, Write as FmtWrite}, io::Write};
 use crate::engine::{
     engine_info::get_version,
     parser::{
@@ -7,7 +5,12 @@ use crate::engine::{
         GlobalVariable, LiteralValue, Precision, Shader, ShaderProfile, ShaderType, Statement,
         StructDef, UnaryOperator,
     },
-    shader_lang::{CodeGenerator},
+    shader_lang::CodeGenerator,
+};
+#[allow(unused_imports)]
+use std::{
+    fmt::{self, Write as FmtWrite},
+    io::Write,
 };
 
 pub struct GlslGenerator;
@@ -17,9 +20,11 @@ impl CodeGenerator for GlslGenerator {
         let mut buffer = Vec::new();
         //생성로직
         let version_str = get_version();
-        writeln!(&mut buffer, "//Generator:EntryShaderLanguage (ENSL)").map_err(|e| e.to_string())?;
+        writeln!(&mut buffer, "//Generator:EntryShaderLanguage (ENSL)")
+            .map_err(|e| e.to_string())?;
         writeln!(&mut buffer, "//Version:{}", version_str).map_err(|e| e.to_string())?;
-        writeln!(&mut buffer, "#version {}\n", shader.program_version).map_err(|e| e.to_string())?;
+        writeln!(&mut buffer, "#version {}\n", shader.program_version)
+            .map_err(|e| e.to_string())?;
 
         if shader.profile == ShaderProfile::GLES {
             writeln!(&mut buffer, "precision mediump float;").map_err(|e| e.to_string())?;
@@ -27,18 +32,22 @@ impl CodeGenerator for GlslGenerator {
         }
 
         for struct_def in &shader.structs {
-            write!(&mut buffer, "{}", &generate_struct_def(struct_def)).map_err(|e| e.to_string())?;
+            write!(&mut buffer, "{}", &generate_struct_def(struct_def))
+                .map_err(|e| e.to_string())?;
             writeln!(&mut buffer, "\n").map_err(|e| e.to_string())?;
         }
 
         for global in &shader.globals {
-            writeln!(&mut buffer, "{};", &generate_global_variable(global)?).map_err(|e| e.to_string())?;
+            writeln!(&mut buffer, "{};", &generate_global_variable(global)?)
+                .map_err(|e| e.to_string())?;
         }
         writeln!(&mut buffer).map_err(|e| e.to_string())?;
 
         if shader.shader_type == ShaderType::Fragment {
-            writeln!(&mut buffer, "\n// Auto-generated output for ES 3.0").map_err(|e| e.to_string())?;
-            writeln!(&mut buffer, "layout(location = 0) out vec4 _k_out_color;").map_err(|e| e.to_string())?;
+            writeln!(&mut buffer, "\n// Auto-generated output for ES 3.0")
+                .map_err(|e| e.to_string())?;
+            writeln!(&mut buffer, "layout(location = 0) out vec4 _k_out_color;")
+                .map_err(|e| e.to_string())?;
         }
 
         for function in &shader.functions {
@@ -59,7 +68,19 @@ fn generate_data_type(data_type: &DataType) -> String {
         DataType::Vec4 => "vec4".to_string(),
         DataType::Mat4 => "mat4".to_string(),
         DataType::Mat3 => "mat3".to_string(),
+        DataType::Mat2 => "mat2".to_string(),
         DataType::Uint => "uint".to_string(),
+        DataType::Bool => "bool".to_string(),
+        DataType::IVec2 => "ivec2".to_string(),
+        DataType::IVec3 => "ivec3".to_string(),
+        DataType::IVec4 => "ivec4".to_string(),
+        DataType::UVec2 => "uvec2".to_string(),
+        DataType::UVec3 => "uvec3".to_string(),
+        DataType::UVec4 => "uvec4".to_string(),
+        DataType::BVec2 => "bvec2".to_string(),
+        DataType::BVec3 => "bvec3".to_string(),
+        DataType::BVec4 => "bvec4".to_string(),
+        DataType::Sampler3D => "sampler3D".to_string(),
         DataType::SamplerCube => "samplerCube".to_string(),
         DataType::Sampler2D => "sampler2D".to_string(),
         DataType::Struct(name) => name.clone(),
@@ -327,6 +348,12 @@ fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> Stri
                 BinaryOperator::NotEqual => "!=",
                 BinaryOperator::LogicalAnd => "&&",
                 BinaryOperator::LogicalOr => "||",
+                BinaryOperator::Modulus => "%",
+                BinaryOperator::BitwiseAnd => "&",
+                BinaryOperator::BitwiseOr => "|",
+                BinaryOperator::BitwiseXor => "^",
+                BinaryOperator::LeftShift => "<<",
+                BinaryOperator::RightShift => ">>",
             };
             let left_str = generate_expression(left, Some(current_precedence));
             let right_str = generate_expression(right, Some(current_precedence));
@@ -350,21 +377,53 @@ fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> Stri
                 .join(", ");
             format!("{}({})", function_name, args_str)
         }
-        Expression::BuiltInCall { function, argments } => {
+        Expression::BuiltInCall { function, arguments } => {
             let func_name = match function {
                 BuiltInFunction::Dot => "dot",
                 BuiltInFunction::Normalize => "normalize",
                 BuiltInFunction::Length => "length",
                 BuiltInFunction::Mix => "mix",
                 BuiltInFunction::Clamp => "clamp",
-                BuiltInFunction::Texture => "texture",
+                BuiltInFunction::Texture => {
+                    if arguments.len() < 2{
+                        panic!("Gen Error: 'texture' function requires at least 2 arguments (sampler, coord).");
+                    }
+                    "texture"
+                },
                 BuiltInFunction::Sin => "sin",
                 BuiltInFunction::Cos => "cos",
                 BuiltInFunction::Tan => "tan",
                 BuiltInFunction::Pow => "pow",
+                BuiltInFunction::Exp => "exp",
+                BuiltInFunction::Log => "log",
+                BuiltInFunction::Sqrt => "sqrt",
+                BuiltInFunction::Inversesqrt => "inversesqrt",
+                BuiltInFunction::Step => "step",
+                BuiltInFunction::Smoothstep => "smoothstep",
+                BuiltInFunction::Min => "min",
+                BuiltInFunction::Max => "max",
+                BuiltInFunction::Abs => "abs",
+                BuiltInFunction::Sign => "sign",
+                BuiltInFunction::Floor => "floor",
+                BuiltInFunction::Cross => "cross",
+                BuiltInFunction::Ceil => "ceil",
+                BuiltInFunction::Fract => "fract",
+                BuiltInFunction::Distance => "distance",
+                BuiltInFunction::Mod => "mod",
+                BuiltInFunction::LessThan => "lessThan",
+                BuiltInFunction::Asin => "asin",
+                BuiltInFunction::Acos => "acos",
+                BuiltInFunction::Atan => "atan",
+                BuiltInFunction::Inverse => "inverse",
+                BuiltInFunction::Transpose => "transpose",
+                BuiltInFunction::Determinant => "determinant",
+                BuiltInFunction::TextureLod => "textureLod",
+                BuiltInFunction::TextureProj => "textureProj",
+                BuiltInFunction::EqualVector => "equal",
+                BuiltInFunction::GreaterThan => "greaterThan",
             };
 
-            let args_str = argments
+            let args_str = arguments
                 .iter()
                 .map(|arg| generate_expression(arg, None))
                 .collect::<Vec<String>>()
@@ -450,9 +509,17 @@ fn generate_literal(literal: &LiteralValue) -> String {
     match literal {
         LiteralValue::Float(f) => {
             let s = f.to_string();
-            if s.contains('.') { s } else { format!("{}.0", s) }
+            if s.contains('.') {
+                s
+            } else {
+                format!("{}.0", s)
+            }
         }
-        LiteralValue::Vec2(x, y) => format!("vec2({}, {})", generate_literal(&LiteralValue::Float(*x)), generate_literal(&LiteralValue::Float(*y))),
+        LiteralValue::Vec2(x, y) => format!(
+            "vec2({}, {})",
+            generate_literal(&LiteralValue::Float(*x)),
+            generate_literal(&LiteralValue::Float(*y))
+        ),
         LiteralValue::Vec3(x, y, z) => format!(
             "vec3({}, {}, {})",
             generate_literal(&LiteralValue::Float(*x)),

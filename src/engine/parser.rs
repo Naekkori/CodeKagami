@@ -1,4 +1,4 @@
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 /**
  * Kagami Shader Parser
@@ -17,33 +17,50 @@ pub struct Shader {
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub enum ShaderType {
     Vertex,
-    Fragment
+    Fragment,
 }
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
-pub enum  ShaderProfile{
+pub enum ShaderProfile {
     GL,
     GLES,
 }
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[allow(dead_code)]
 pub enum BuiltInFunction {
-    Dot,
-    Normalize,
-    Length,
-    Mix,
-    Clamp,
-    Texture,
-    Sin,
-    Cos,
-    Tan,
-    Pow,
+    // [벡터/수학]
+    Dot, Cross, // Cross Product 누락됨
+    Normalize, Length, Distance,
+    Mix, Clamp, Step, Smoothstep, // Step류 함수 필수
+    Min, Max, Abs, Sign, Floor, Ceil, Fract, Mod, // 기본 수학
+    Sin, Cos, Tan, Asin, Acos, Atan, 
+    Pow, Exp, Log, Sqrt, Inversesqrt,
+
+    // [행렬]
+    Inverse, Transpose, Determinant, // 3.0 필수
+
+    // [텍스처]
+    Texture, TextureLod, TextureProj,
+
+    // [벡터 관계 - if문 대신 사용]
+    LessThan, GreaterThan, EqualVector, // equal()은 예약어 충돌 주의
 }
+
 #[derive(Serialize, Deserialize)]
 pub struct GlobalVariable {
+    pub layout_location: Option<i32>,
     pub qualifier: GlobalQualifier,
+    pub interpolation: Option<InterpolationQualifier>,
     pub precision: Precision,
     pub data_type: DataType,
     pub name: String,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[allow(dead_code)]
+pub enum InterpolationQualifier{
+    Flat,
+    Smooth,
+    Centroid,
 }
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[allow(dead_code)]
@@ -51,7 +68,7 @@ pub enum GlobalQualifier {
     Uniform,
     In,
     Out,
-    Const
+    Const,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -62,13 +79,13 @@ pub struct Function {
     pub body: Vec<Statement>,
 }
 #[derive(Serialize, Deserialize)]
-pub struct StructField{
+pub struct StructField {
     pub precision: Precision,
     pub data_type: DataType,
     pub name: String,
 }
 #[derive(Serialize, Deserialize)]
-pub struct StructDef{
+pub struct StructDef {
     pub name: String,
     pub fields: Vec<StructField>,
 }
@@ -95,7 +112,7 @@ pub enum Statement {
         if_body: Vec<Statement>,
         else_body: Option<Vec<Statement>>,
     },
-    SwitchStatement{
+    SwitchStatement {
         control_expr: Expression,
         cases: Vec<SwitchCase>,
         default_case: Option<Vec<Statement>>,
@@ -117,8 +134,8 @@ pub enum Statement {
     Break,
     Continue,
     Discard,
-    Return{
-        value: Expression
+    Return {
+        value: Expression,
     },
 }
 
@@ -127,8 +144,8 @@ pub enum Statement {
 #[allow(dead_code)]
 pub enum Expression {
     Literal(LiteralValue),
-    Variable { 
-        name: String 
+    Variable {
+        name: String,
     },
     BinaryOperation {
         op: BinaryOperator,
@@ -141,7 +158,7 @@ pub enum Expression {
     },
     BuiltInCall {
         function: BuiltInFunction,
-        argments: Vec<Expression>,
+        arguments: Vec<Expression>,
     },
     MemberAccess {
         object: Box<Expression>,
@@ -155,32 +172,35 @@ pub enum Expression {
         object: Box<Expression>,
         index: Box<Expression>,
     },
-    Ternary{
+    Ternary {
         condition: Box<Expression>,
         if_true: Box<Expression>,
         if_false: Box<Expression>,
     },
-    StructConst{
+    StructConst {
         struct_name: String,
         arguments: Vec<Expression>,
-    }
+    },
 }
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[allow(dead_code)]
 pub enum BinaryOperator {
-    Add,
-    Subtract,
-    Multiply,
-    Divide,
-    GreaterThan,
-    LessThan,
-    GreaterThanOrEqual,
-    LessThanOrEqual,
-    Equal,
-    NotEqual,
-    //논리
-    LogicalAnd,
-    LogicalOr,
+    // 산술
+    Add, Subtract, Multiply, Divide, 
+    Modulus, // % (나머지 연산 필수)
+
+    // 비트 연산 (ES 3.0 / Uint 필수)
+    BitwiseAnd, // &
+    BitwiseOr,  // |
+    BitwiseXor, // ^
+    LeftShift,  // <<
+    RightShift, // >>
+
+    // 비교
+    GreaterThan, LessThan, GreaterThanOrEqual, LessThanOrEqual, Equal, NotEqual,
+    
+    // 논리
+    LogicalAnd, LogicalOr,
 }
 impl BinaryOperator {
     pub fn precedence(&self) -> u8 {
@@ -196,6 +216,12 @@ impl BinaryOperator {
             //논리
             BinaryOperator::LogicalAnd => 1,
             BinaryOperator::LogicalOr => 0,
+            BinaryOperator::Modulus => 5,
+            BinaryOperator::BitwiseAnd => 6,
+            BinaryOperator::BitwiseOr => 7,
+            BinaryOperator::BitwiseXor => 8,
+            BinaryOperator::LeftShift => 9,
+            BinaryOperator::RightShift => 9
         }
     }
 }
@@ -232,16 +258,38 @@ pub enum LiteralValue {
 #[allow(dead_code)]
 pub enum DataType {
     Void,
+    // [기본형]
     Int,
     Float,
+    Uint,
+    Bool,
+    // [벡터 - Float]
     Vec2,
     Vec3,
     Vec4,
-    Mat4,
+    // [벡터 - Int]
+    IVec2,
+    IVec3,
+    IVec4,
+    // [벡터 - Uint]
+    UVec2,
+    UVec3,
+    UVec4,
+    // [벡터 - Bool]
+    BVec2,
+    BVec3,
+    BVec4,
+
+    // [행렬]
+    Mat2,
     Mat3,
-    Uint,
+    Mat4,
+
+    // [텍스처]
+    Sampler2D,
     SamplerCube,
+    Sampler3D,
+
     Array(Box<DataType>, usize),
     Struct(String),
-    Sampler2D,
 }
