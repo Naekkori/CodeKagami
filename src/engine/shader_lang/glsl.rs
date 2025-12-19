@@ -30,7 +30,11 @@ impl CodeGenerator for GlslGenerator {
             writeln!(&mut buffer, "precision mediump float;").map_err(|e| e.to_string())?;
             writeln!(&mut buffer, "precision mediump int;\n").map_err(|e| e.to_string())?;
         }
-
+        let has_user_time = shader.globals.iter().any(|g| g.name == "u_time");
+        if has_user_time {
+            writeln!(&mut buffer,"uniform float u_time;\n").map_err(|e| e.to_string())?;
+            writeln!(&mut buffer,"uniform vec2 u_resolution;\n").map_err(|e| e.to_string())?;
+        }
         for struct_def in &shader.structs {
             write!(&mut buffer, "{}", &generate_struct_def(struct_def))
                 .map_err(|e| e.to_string())?;
