@@ -426,6 +426,7 @@ fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> Stri
                 BuiltInFunction::Pow => "pow",
                 BuiltInFunction::Exp => "exp",
                 BuiltInFunction::Log => "log",
+                BuiltInFunction::Log2 => "log2",
                 BuiltInFunction::Sqrt => "sqrt",
                 BuiltInFunction::Inversesqrt => "inversesqrt",
                 BuiltInFunction::Step => "step",
@@ -551,6 +552,9 @@ fn infer_type(expr: &Expression) -> Option<DataType> {
         Expression::Literal(lit) => match lit {
             LiteralValue::Float(_) => Some(DataType::Float),
             LiteralValue::Int(_) => Some(DataType::Int),
+            // [추가] 파서에 Uint/Bool 리터럴이 있다면 주석 해제
+            LiteralValue::Uint(_) => Some(DataType::Uint),
+            LiteralValue::Bool(_) => Some(DataType::Bool),
             LiteralValue::Vec2(..) => Some(DataType::Vec2),
             LiteralValue::Vec3(..) => Some(DataType::Vec3),
             LiteralValue::Vec4(..) => Some(DataType::Vec4),
@@ -558,63 +562,99 @@ fn infer_type(expr: &Expression) -> Option<DataType> {
             _ => None,
         },
         Expression::Variable { name } => match name.as_str() {
+            // [내장 변수]
             "u_time" => Some(DataType::Float),
             "u_resolution" => Some(DataType::Vec2),
             "gl_FragCoord" => Some(DataType::Vec4),
+            "gl_Position" => Some(DataType::Vec4), 
             "_k_out_color" => Some(DataType::Vec4),
+            _ => None, // 실제로는 심볼 테이블 조회가 필요함
+        },
+        Expression::BuiltInCall { function, arguments } => match function {
+            // 1. [항상 Float 반환] (내적, 거리, 길이)
+            BuiltInFunction::Dot | BuiltInFunction::Length | BuiltInFunction::Distance => Some(DataType::Float),
+            
+            // 2. [항상 Vec4 반환] (텍스처)
+            BuiltInFunction::Texture | BuiltInFunction::TextureLod | BuiltInFunction::TextureProj => Some(DataType::Vec4),
+
+            // 3. [항상 Vec3 반환] (외적)
+            BuiltInFunction::Cross => Some(DataType::Vec3),
+            
+            // 4. [입력 타입 유지 (Component-wise)]
+            // 첫 번째 인자의 타입을 그대로 따라감 (예: sin(vec3) -> vec3)
+            BuiltInFunction::Sin | BuiltInFunction::Cos | BuiltInFunction::Tan |
+            BuiltInFunction::Asin | BuiltInFunction::Acos | BuiltInFunction::Atan |
+            BuiltInFunction::Pow | BuiltInFunction::Exp | BuiltInFunction::Log |
+            BuiltInFunction::Log2 | BuiltInFunction::Sqrt | BuiltInFunction::Inversesqrt |
+            BuiltInFunction::Mix | BuiltInFunction::Clamp | BuiltInFunction::Step |
+            BuiltInFunction::Smoothstep | BuiltInFunction::Normalize |
+            BuiltInFunction::Floor | BuiltInFunction::Ceil | BuiltInFunction::Fract |
+            BuiltInFunction::Mod | BuiltInFunction::Min | BuiltInFunction::Max | 
+            BuiltInFunction::Abs | BuiltInFunction::Sign => {
+                if let Some(arg) = arguments.get(0) {
+                    infer_type(arg)
+                } else {
+                    None
+                }
+            },
+            
+            // 5. [비교 함수 (Bool 반환)]
+            // 엄밀히는 bvec일 수 있지만, 논리 연산을 위해 Bool 계열로 처리
+            BuiltInFunction::LessThan | BuiltInFunction::GreaterThan | BuiltInFunction::EqualVector => Some(DataType::Bool),
+             
             _ => None,
         },
-        Expression::BuiltInCall { function, .. } => match function {
-            BuiltInFunction::Sin
-            | BuiltInFunction::Cos
-            | BuiltInFunction::Tan
-            | BuiltInFunction::Asin
-            | BuiltInFunction::Acos
-            | BuiltInFunction::Atan
-            | BuiltInFunction::Pow
-            | BuiltInFunction::Exp
-            | BuiltInFunction::Log
-            | BuiltInFunction::Sqrt
-            | BuiltInFunction::Inversesqrt
-            | BuiltInFunction::Mix
-            | BuiltInFunction::Clamp
-            | BuiltInFunction::Smoothstep
-            | BuiltInFunction::Distance
-            | BuiltInFunction::Dot
-            | BuiltInFunction::Length
-            | BuiltInFunction::Normalize
-            | BuiltInFunction::Fract => Some(DataType::Float),
+        Expression::FunctionCall { function_name, .. } => match function_name.as_str() {
+            // 생성자 타입 추론
+            "vec2" => Some(DataType::Vec2),
+            "vec3" => Some(DataType::Vec3),
+            "vec4" => Some(DataType::Vec4),
+            "mat2" => Some(DataType::Mat2),
+            "mat3" => Some(DataType::Mat3),
+            "mat4" => Some(DataType::Mat4),
+            "int" => Some(DataType::Int),
+            "float" => Some(DataType::Float),
+            "uint" => Some(DataType::Uint),
+            "bool" => Some(DataType::Bool),
             _ => None,
         },
-        Expression::FunctionCall { function_name, .. } => {
-            if function_name == "vec2" {
-                Some(DataType::Vec2)
-            } else if function_name == "vec3" {
-                Some(DataType::Vec3)
-            } else if function_name == "vec4" {
-                Some(DataType::Vec4)
-            } else {
-                None
+        Expression::BinaryOperation { op, left, right } => {
+            // 1. 논리/비교 연산 -> Bool 반환
+            match op {
+                BinaryOperator::Equal | BinaryOperator::NotEqual |
+                BinaryOperator::LessThan | BinaryOperator::GreaterThan |
+                BinaryOperator::LessThanOrEqual | BinaryOperator::GreaterThanOrEqual |
+                BinaryOperator::LogicalAnd | BinaryOperator::LogicalOr => return Some(DataType::Bool),
+                _ => {}
             }
-        }
-        Expression::BinaryOperation { left, right, .. } => {
+
+            // 2. 산술 연산 -> 타입 전파 (벡터 우선)
             let l = infer_type(left);
             let r = infer_type(right);
-            if is_float_kind(&l) || is_float_kind(&r) {
-                if is_float_kind(&l) {
-                    l
-                } else {
-                    r
-                }
-            } else {
-                if l.is_some() {
-                    l
-                } else {
-                    r
-                }
+            
+            match (l, r) {
+                (Some(t1), Some(t2)) => {
+                    if t1 == t2 { Some(t1) } // 타입 같음 (Vec + Vec)
+                    else if t1 == DataType::Float { Some(t2) } // Float * Vec
+                    else if t2 == DataType::Float { Some(t1) } // Vec * Float
+                    else if t1 == DataType::Mat4 && t2 == DataType::Vec4 { Some(DataType::Vec4) } // Mat * Vec
+                    else { None }
+                },
+                _ => None
             }
-        }
-        Expression::MemberAccess { .. } => Some(DataType::Float),
+        },
+        Expression::MemberAccess { field, .. } => {
+            // [중요] Swizzling 길이로 타입 추론 (.x -> Float, .xy -> Vec2)
+            match field.len() {
+                1 => Some(DataType::Float),
+                2 => Some(DataType::Vec2),
+                3 => Some(DataType::Vec3),
+                4 => Some(DataType::Vec4),
+                _ => None
+            }
+        },
+        // 구조체 생성자 등
+        Expression::StructConst { struct_name, .. } => Some(DataType::Struct(struct_name.clone())),
         _ => None,
     }
 }
@@ -673,6 +713,8 @@ fn generate_literal(literal: &LiteralValue) -> String {
         ),
         LiteralValue::Int(i) => format!("{}", i),
         LiteralValue::Comment(s) => format!("//{}", s),
+        LiteralValue::Uint(u) => format!("{}u", u), // Uint는 뒤에 u를 붙임
+        LiteralValue::Bool(b) => format!("{}", b),  // true/false
         LiteralValue::Mat4(m) => {
             let rows = m
                 .chunks(4)

@@ -28,21 +28,50 @@ pub enum ShaderProfile {
 #[allow(dead_code)]
 pub enum BuiltInFunction {
     // [벡터/수학]
-    Dot, Cross, // Cross Product 누락됨
-    Normalize, Length, Distance,
-    Mix, Clamp, Step, Smoothstep, // Step류 함수 필수
-    Min, Max, Abs, Sign, Floor, Ceil, Fract, Mod, // 기본 수학
-    Sin, Cos, Tan, Asin, Acos, Atan, 
-    Pow, Exp, Log, Sqrt, Inversesqrt,
+    Dot,
+    Cross, // Cross Product 누락됨
+    Normalize,
+    Length,
+    Distance,
+    Mix,
+    Clamp,
+    Step,
+    Smoothstep, // Step류 함수 필수
+    Min,
+    Max,
+    Abs,
+    Sign,
+    Floor,
+    Ceil,
+    Fract,
+    Mod, // 기본 수학
+    Sin,
+    Cos,
+    Tan,
+    Asin,
+    Acos,
+    Atan,
+    Pow,
+    Exp,
+    Log,
+    Log2,
+    Sqrt,
+    Inversesqrt,
 
     // [행렬]
-    Inverse, Transpose, Determinant, // 3.0 필수
+    Inverse,
+    Transpose,
+    Determinant, // 3.0 필수
 
     // [텍스처]
-    Texture, TextureLod, TextureProj,
+    Texture,
+    TextureLod,
+    TextureProj,
 
     // [벡터 관계 - if문 대신 사용]
-    LessThan, GreaterThan, EqualVector, // equal()은 예약어 충돌 주의
+    LessThan,
+    GreaterThan,
+    EqualVector, // equal()은 예약어 충돌 주의
 }
 
 #[derive(Serialize, Deserialize)]
@@ -57,7 +86,7 @@ pub struct GlobalVariable {
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[allow(dead_code)]
-pub enum InterpolationQualifier{
+pub enum InterpolationQualifier {
     Flat,
     Smooth,
     Centroid,
@@ -186,7 +215,10 @@ pub enum Expression {
 #[allow(dead_code)]
 pub enum BinaryOperator {
     // 산술
-    Add, Subtract, Multiply, Divide, 
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
     Modulus, // % (나머지 연산 필수)
 
     // 비트 연산 (ES 3.0 / Uint 필수)
@@ -197,10 +229,16 @@ pub enum BinaryOperator {
     RightShift, // >>
 
     // 비교
-    GreaterThan, LessThan, GreaterThanOrEqual, LessThanOrEqual, Equal, NotEqual,
-    
+    GreaterThan,
+    LessThan,
+    GreaterThanOrEqual,
+    LessThanOrEqual,
+    Equal,
+    NotEqual,
+
     // 논리
-    LogicalAnd, LogicalOr,
+    LogicalAnd,
+    LogicalOr,
 }
 impl BinaryOperator {
     pub fn precedence(&self) -> u8 {
@@ -221,7 +259,7 @@ impl BinaryOperator {
             BinaryOperator::BitwiseOr => 7,
             BinaryOperator::BitwiseXor => 8,
             BinaryOperator::LeftShift => 9,
-            BinaryOperator::RightShift => 9
+            BinaryOperator::RightShift => 9,
         }
     }
 }
@@ -250,6 +288,8 @@ pub enum LiteralValue {
     Vec3(f32, f32, f32),
     Vec4(f32, f32, f32, f32),
     Int(i32),
+    Uint(u32),
+    Bool(bool),
     Comment(String),
     Mat4([f32; 16]),
     //more...
