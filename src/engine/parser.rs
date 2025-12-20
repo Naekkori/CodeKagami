@@ -1,3 +1,4 @@
+// parser.rs
 use serde::{Deserialize, Serialize};
 
 /**
@@ -9,34 +10,70 @@ use serde::{Deserialize, Serialize};
 pub struct Shader {
     pub profile: ShaderProfile,
     pub program_version: String,
+    pub extensions: Vec<String>,                        // #extension ...
+    pub defines: Vec<(String, Option<String>)>,         // #define ...
+    pub default_precisions: Vec<(DataType, Precision)>, // precision highp float;
     pub shader_type: ShaderType,
     pub structs: Vec<StructDef>,
+    pub uniform_blocks: Vec<UniformBlock>, // [추가] UBO 리스트
     pub globals: Vec<GlobalVariable>,
     pub functions: Vec<Function>,
 }
+
+// [추가] Uniform Block 구조체
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
+pub struct UniformBlock {
+    pub layout: UniformBlockLayout,
+    pub block_name: String,
+    pub fields: Vec<StructField>,
+    pub instance_name: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
+pub struct UniformBlockLayout {
+    pub binding: Option<i32>,
+    pub memory: MemoryLayout,
+    pub matrix_align: Option<MatrixAlign>,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+pub enum MemoryLayout {
+    Std140,
+    Shared,
+    Packed,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+pub enum MatrixAlign {
+    RowMajor,
+    ColumnMajor,
+}
+
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub enum ShaderType {
     Vertex,
     Fragment,
 }
+
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub enum ShaderProfile {
     GL,
     GLES,
 }
+
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[allow(dead_code)]
 pub enum BuiltInFunction {
     // [벡터/수학]
     Dot,
-    Cross, // Cross Product 누락됨
+    Cross,
     Normalize,
     Length,
     Distance,
     Mix,
     Clamp,
     Step,
-    Smoothstep, // Step류 함수 필수
+    Smoothstep,
     Min,
     Max,
     Abs,
@@ -44,7 +81,7 @@ pub enum BuiltInFunction {
     Floor,
     Ceil,
     Fract,
-    Mod, // 기본 수학
+    Mod,
     Sin,
     Cos,
     Tan,
@@ -61,17 +98,20 @@ pub enum BuiltInFunction {
     // [행렬]
     Inverse,
     Transpose,
-    Determinant, // 3.0 필수
+    Determinant,
 
     // [텍스처]
     Texture,
     TextureLod,
     TextureProj,
+    // [텍스처 - ES 3.0 추가]
+    TexelFetch,
+    TextureSize,
 
-    // [벡터 관계 - if문 대신 사용]
+    // [벡터 관계]
     LessThan,
     GreaterThan,
-    EqualVector, // equal()은 예약어 충돌 주의
+    EqualVector,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -91,6 +131,7 @@ pub enum InterpolationQualifier {
     Smooth,
     Centroid,
 }
+
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[allow(dead_code)]
 pub enum GlobalQualifier {
@@ -107,22 +148,26 @@ pub struct Function {
     pub parameters: Vec<(DataType, String)>,
     pub body: Vec<Statement>,
 }
-#[derive(Serialize, Deserialize)]
+
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub struct StructField {
     pub precision: Precision,
     pub data_type: DataType,
     pub name: String,
 }
+
 #[derive(Serialize, Deserialize)]
 pub struct StructDef {
     pub name: String,
     pub fields: Vec<StructField>,
 }
+
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct SwitchCase {
     pub value: Expression,
     pub body: Vec<Statement>,
 }
+
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 #[allow(dead_code)]
@@ -210,7 +255,18 @@ pub enum Expression {
         struct_name: String,
         arguments: Vec<Expression>,
     },
+    // [추가] 명시적 형변환 (float(intVal))
+    TypeCast {
+        target_type: DataType,
+        expr: Box<Expression>,
+    },
+    // [추가] 배열 생성자 (float[](1.0, 2.0))
+    ArrayConst {
+        element_type: DataType,
+        elements: Vec<Expression>,
+    },
 }
+
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[allow(dead_code)]
 pub enum BinaryOperator {
@@ -219,9 +275,9 @@ pub enum BinaryOperator {
     Subtract,
     Multiply,
     Divide,
-    Modulus, // % (나머지 연산 필수)
+    Modulus,
 
-    // 비트 연산 (ES 3.0 / Uint 필수)
+    // 비트 연산
     BitwiseAnd, // &
     BitwiseOr,  // |
     BitwiseXor, // ^
@@ -240,26 +296,36 @@ pub enum BinaryOperator {
     LogicalAnd,
     LogicalOr,
 }
+
 impl BinaryOperator {
+    // GLSL Operator Precedence (높을수록 먼저 계산)
+    // 1.  ()
+    // 2.  Unary (! ~ - +)
+    // 3.  * / %
+    // 4.  + -
+    // 5.  << >>
+    // 6.  < > <= >=
+    // 7.  == !=
+    // 8.  &
+    // 9.  ^
+    // 10. |
+    // 11. &&
+    // 12. ||
     pub fn precedence(&self) -> u8 {
         match self {
-            BinaryOperator::Add | BinaryOperator::Subtract => 3,
-            BinaryOperator::Multiply | BinaryOperator::Divide => 4,
+            BinaryOperator::Multiply | BinaryOperator::Divide | BinaryOperator::Modulus => 10,
+            BinaryOperator::Add | BinaryOperator::Subtract => 9,
+            BinaryOperator::LeftShift | BinaryOperator::RightShift => 8,
             BinaryOperator::GreaterThan
             | BinaryOperator::LessThan
             | BinaryOperator::GreaterThanOrEqual
-            | BinaryOperator::LessThanOrEqual
-            | BinaryOperator::NotEqual
-            | BinaryOperator::Equal => 2,
-            //논리
-            BinaryOperator::LogicalAnd => 1,
-            BinaryOperator::LogicalOr => 0,
-            BinaryOperator::Modulus => 5,
-            BinaryOperator::BitwiseAnd => 6,
-            BinaryOperator::BitwiseOr => 7,
-            BinaryOperator::BitwiseXor => 8,
-            BinaryOperator::LeftShift => 9,
-            BinaryOperator::RightShift => 9,
+            | BinaryOperator::LessThanOrEqual => 7,
+            BinaryOperator::Equal | BinaryOperator::NotEqual => 6,
+            BinaryOperator::BitwiseAnd => 5,
+            BinaryOperator::BitwiseXor => 4,
+            BinaryOperator::BitwiseOr => 3,
+            BinaryOperator::LogicalAnd => 2,
+            BinaryOperator::LogicalOr => 1,
         }
     }
 }
@@ -276,8 +342,9 @@ pub enum Precision {
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[allow(dead_code)]
 pub enum UnaryOperator {
-    Not,    // !
-    Negate, // -
+    Not,        // !
+    Negate,     // -
+    BitwiseNot, // ~ (ES 3.0 추가)
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -292,8 +359,8 @@ pub enum LiteralValue {
     Bool(bool),
     Comment(String),
     Mat4([f32; 16]),
-    //more...
 }
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(dead_code)]
 pub enum DataType {
@@ -329,6 +396,12 @@ pub enum DataType {
     Sampler2D,
     SamplerCube,
     Sampler3D,
+
+    // [텍스처 - ES 3.0 추가]
+    ISampler2D,      // integer texture
+    USampler2D,      // unsigned integer texture
+    Sampler2DArray,  // texture array
+    Sampler2DShadow, // shadow map
 
     Array(Box<DataType>, usize),
     Struct(String),
