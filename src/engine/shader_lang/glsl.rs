@@ -2,8 +2,8 @@ use crate::engine::{
     engine_info::get_version,
     parser::{
         BinaryOperator, BuiltInFunction, DataType, Expression, Function, GlobalQualifier,
-        GlobalVariable, LiteralValue, Precision, Shader, ShaderProfile, ShaderType, Statement,
-        StructDef,UnaryOperator, InterpolationQualifier
+        GlobalVariable, InterpolationQualifier, LiteralValue, Precision, Shader, ShaderProfile,
+        ShaderType, Statement, StructDef, UnaryOperator,
     },
     shader_lang::CodeGenerator,
 };
@@ -20,11 +20,11 @@ impl CodeGenerator for GlslGenerator {
         let mut buffer = Vec::new();
         //생성로직
         let version_str = get_version();
+        writeln!(&mut buffer, "#version {}\n", shader.program_version)
+            .map_err(|e| e.to_string())?;
         writeln!(&mut buffer, "//Generator:EntryShaderLanguage (ENSL)")
             .map_err(|e| e.to_string())?;
         writeln!(&mut buffer, "//Version:{}", version_str).map_err(|e| e.to_string())?;
-        writeln!(&mut buffer, "#version {}\n", shader.program_version)
-            .map_err(|e| e.to_string())?;
 
         if shader.profile == ShaderProfile::GLES {
             writeln!(&mut buffer, "precision mediump float;").map_err(|e| e.to_string())?;
@@ -32,8 +32,8 @@ impl CodeGenerator for GlslGenerator {
         }
         let has_user_time = shader.globals.iter().any(|g| g.name == "u_time");
         if has_user_time {
-            writeln!(&mut buffer,"uniform float u_time;\n").map_err(|e| e.to_string())?;
-            writeln!(&mut buffer,"uniform vec2 u_resolution;\n").map_err(|e| e.to_string())?;
+            writeln!(&mut buffer, "uniform float u_time;\n").map_err(|e| e.to_string())?;
+            writeln!(&mut buffer, "uniform vec2 u_resolution;\n").map_err(|e| e.to_string())?;
         }
         for struct_def in &shader.structs {
             write!(&mut buffer, "{}", &generate_struct_def(struct_def))
@@ -108,7 +108,7 @@ fn generate_qualifier(qualifier: &GlobalQualifier) -> Result<String, String> {
 
 fn generate_global_variable(variable: &GlobalVariable) -> String {
     let mut layout_str = String::new();
-    
+
     // [추가] Layout 처리
     if let Some(loc) = variable.layout_location {
         layout_str = format!("layout(location = {}) ", loc);
@@ -394,7 +394,10 @@ fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> Stri
                 .join(", ");
             format!("{}({})", function_name, args_str)
         }
-        Expression::BuiltInCall { function, arguments } => {
+        Expression::BuiltInCall {
+            function,
+            arguments,
+        } => {
             let func_name = match function {
                 BuiltInFunction::Dot => "dot",
                 BuiltInFunction::Normalize => "normalize",
@@ -402,11 +405,13 @@ fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> Stri
                 BuiltInFunction::Mix => "mix",
                 BuiltInFunction::Clamp => "clamp",
                 BuiltInFunction::Texture => {
-                    if arguments.len() < 2{
-                        panic!("Gen Error: 'texture' function requires at least 2 arguments (sampler, coord).");
+                    if arguments.len() < 2 {
+                        panic!(
+                            "Gen Error: 'texture' function requires at least 2 arguments (sampler, coord)."
+                        );
                     }
                     "texture"
-                },
+                }
                 BuiltInFunction::Sin => "sin",
                 BuiltInFunction::Cos => "cos",
                 BuiltInFunction::Tan => "tan",
