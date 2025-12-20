@@ -30,9 +30,10 @@ impl CodeGenerator for GlslGenerator {
             writeln!(&mut buffer, "precision mediump float;").map_err(|e| e.to_string())?;
             writeln!(&mut buffer, "precision mediump int;\n").map_err(|e| e.to_string())?;
         }
-        let has_user_time = shader.globals.iter().any(|g| g.name == "u_time");
-        if has_user_time {
-            writeln!(&mut buffer, "uniform float u_time;\n").map_err(|e| e.to_string())?;
+        if !shader.globals.iter().any(|g| g.name == "u_time") {
+            writeln!(&mut buffer, "uniform float u_time;").map_err(|e| e.to_string())?;
+        }
+        if !shader.globals.iter().any(|g| g.name == "u_resolution") {
             writeln!(&mut buffer, "uniform vec2 u_resolution;\n").map_err(|e| e.to_string())?;
         }
         for struct_def in &shader.structs {
@@ -344,11 +345,7 @@ fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> Stri
     match expr {
         Expression::Literal(literal) => generate_literal(&literal),
         Expression::Variable { name } => {
-            if name == "gl_FragCoord" {
-                "_k_out_color".to_string()
-            } else {
-                name.clone()
-            }
+            name.clone()
         }
         Expression::BinaryOperation { op, left, right } => {
             let current_precedence = op.precedence();
@@ -372,8 +369,19 @@ fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> Stri
                 BinaryOperator::LeftShift => "<<",
                 BinaryOperator::RightShift => ">>",
             };
-            let left_str = generate_expression(left, Some(current_precedence));
-            let right_str = generate_expression(right, Some(current_precedence));
+            let mut left_str = generate_expression(left, Some(current_precedence));
+            let mut right_str = generate_expression(right, Some(current_precedence));
+
+            // [Auto-fix] GLSL ES 3.0 strict type mixing check
+            if is_arithmetic_op(op) {
+                let l_type = infer_type(left);
+                let r_type = infer_type(right);
+                if is_float_kind(&l_type) && is_int_scalar(&r_type) {
+                    right_str = format!("float({})", right_str);
+                } else if is_int_scalar(&l_type) && is_float_kind(&r_type) {
+                    left_str = format!("float({})", left_str);
+                }
+            }
 
             let result = format!("{} {} {}", left_str, op_str, right_str);
             let parent_precedence_val = parent_precedence.unwrap_or(0);
@@ -500,6 +508,114 @@ fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> Stri
                 .join(", ");
             format!("{}({})", struct_name, args_str)
         }
+    }
+}
+
+fn is_arithmetic_op(op: &BinaryOperator) -> bool {
+    matches!(
+        op,
+        BinaryOperator::Add
+            | BinaryOperator::Subtract
+            | BinaryOperator::Multiply
+            | BinaryOperator::Divide
+    )
+}
+
+fn is_float_kind(t: &Option<DataType>) -> bool {
+    if let Some(dt) = t {
+        matches!(
+            dt,
+            DataType::Float
+                | DataType::Vec2
+                | DataType::Vec3
+                | DataType::Vec4
+                | DataType::Mat2
+                | DataType::Mat3
+                | DataType::Mat4
+        )
+    } else {
+        false
+    }
+}
+
+fn is_int_scalar(t: &Option<DataType>) -> bool {
+    if let Some(dt) = t {
+        matches!(dt, DataType::Int)
+    } else {
+        false
+    }
+}
+
+fn infer_type(expr: &Expression) -> Option<DataType> {
+    match expr {
+        Expression::Literal(lit) => match lit {
+            LiteralValue::Float(_) => Some(DataType::Float),
+            LiteralValue::Int(_) => Some(DataType::Int),
+            LiteralValue::Vec2(..) => Some(DataType::Vec2),
+            LiteralValue::Vec3(..) => Some(DataType::Vec3),
+            LiteralValue::Vec4(..) => Some(DataType::Vec4),
+            LiteralValue::Mat4(_) => Some(DataType::Mat4),
+            _ => None,
+        },
+        Expression::Variable { name } => match name.as_str() {
+            "u_time" => Some(DataType::Float),
+            "u_resolution" => Some(DataType::Vec2),
+            "gl_FragCoord" => Some(DataType::Vec4),
+            "_k_out_color" => Some(DataType::Vec4),
+            _ => None,
+        },
+        Expression::BuiltInCall { function, .. } => match function {
+            BuiltInFunction::Sin
+            | BuiltInFunction::Cos
+            | BuiltInFunction::Tan
+            | BuiltInFunction::Asin
+            | BuiltInFunction::Acos
+            | BuiltInFunction::Atan
+            | BuiltInFunction::Pow
+            | BuiltInFunction::Exp
+            | BuiltInFunction::Log
+            | BuiltInFunction::Sqrt
+            | BuiltInFunction::Inversesqrt
+            | BuiltInFunction::Mix
+            | BuiltInFunction::Clamp
+            | BuiltInFunction::Smoothstep
+            | BuiltInFunction::Distance
+            | BuiltInFunction::Dot
+            | BuiltInFunction::Length
+            | BuiltInFunction::Normalize
+            | BuiltInFunction::Fract => Some(DataType::Float),
+            _ => None,
+        },
+        Expression::FunctionCall { function_name, .. } => {
+            if function_name == "vec2" {
+                Some(DataType::Vec2)
+            } else if function_name == "vec3" {
+                Some(DataType::Vec3)
+            } else if function_name == "vec4" {
+                Some(DataType::Vec4)
+            } else {
+                None
+            }
+        }
+        Expression::BinaryOperation { left, right, .. } => {
+            let l = infer_type(left);
+            let r = infer_type(right);
+            if is_float_kind(&l) || is_float_kind(&r) {
+                if is_float_kind(&l) {
+                    l
+                } else {
+                    r
+                }
+            } else {
+                if l.is_some() {
+                    l
+                } else {
+                    r
+                }
+            }
+        }
+        Expression::MemberAccess { .. } => Some(DataType::Float),
+        _ => None,
     }
 }
 fn generate_struct_def(struct_def: &StructDef) -> String {
