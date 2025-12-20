@@ -8,14 +8,17 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
 pub struct Shader {
-    pub profile: ShaderProfile,
-    pub program_version: String,
-    pub extensions: Vec<String>,                        // #extension ...
-    pub defines: Vec<(String, Option<String>)>,         // #define ...
-    pub default_precisions: Vec<(DataType, Precision)>, // precision highp float;
-    pub shader_type: ShaderType,
+    pub profile: ShaderProfile,      // "GLES"
+    pub program_version: String,     // "300 es"
+    pub shader_type: ShaderType,     // "Vertex" or "Fragment"
+    
+    // [신규 필드들]
+    pub extensions: Vec<String>,                         // 예: ["GL_OES_standard_derivatives"]
+    pub defines: Vec<(String, Option<String>)>,          // 예: [("MAX_LIGHTS", Some("4"))]
+    pub default_precisions: Vec<(DataType, Precision)>,  // 예: [(Float, Medium)]
+    pub uniform_blocks: Vec<UniformBlock>,               // UBO 리스트
+    
     pub structs: Vec<StructDef>,
-    pub uniform_blocks: Vec<UniformBlock>, // [추가] UBO 리스트
     pub globals: Vec<GlobalVariable>,
     pub functions: Vec<Function>,
 }
