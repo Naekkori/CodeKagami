@@ -14,7 +14,7 @@ pub struct Shader {
     
     // [신규 필드들]
     pub extensions: Vec<String>,                         // 예: ["GL_OES_standard_derivatives"]
-    pub defines: Vec<(String, Option<String>)>,          // 예: [("MAX_LIGHTS", Some("4"))]
+    pub defines: Vec<Define>,          // 예: [("MAX_LIGHTS", Some("4"))]
     pub default_precisions: Vec<(DataType, Precision)>,  // 예: [(Float, Medium)]
     pub uniform_blocks: Vec<UniformBlock>,               // UBO 리스트
     
@@ -22,7 +22,11 @@ pub struct Shader {
     pub globals: Vec<GlobalVariable>,
     pub functions: Vec<Function>,
 }
-
+#[derive(Serialize, Deserialize)]
+pub struct Define {
+    pub name: String,
+    pub value: Option<String>,
+}
 // [추가] Uniform Block 구조체
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub struct UniformBlock {
