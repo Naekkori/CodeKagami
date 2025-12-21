@@ -28,6 +28,19 @@ impl CodeGenerator for GlslGenerator {
             .map_err(|e| e.to_string())?;
         writeln!(&mut buffer, "// Engine Version: {}", version_str).map_err(|e| e.to_string())?;
 
+        // 1.1 확장
+        for ext in &shader.extensions {
+            writeln!(&mut buffer, "#extension {} : enable\n", ext)
+                .map_err(|e| e.to_string())?;
+        }
+        // 1.2 전처리기
+        for define in &shader.defines {
+           match &define.value {
+                Some(v) => writeln!(&mut buffer, "#define {} {}\n", define.name, v).map_err(|e| e.to_string())?,
+                None => writeln!(&mut buffer, "#define {}\n", define.name).map_err(|e| e.to_string())?,
+            }
+        }
+        writeln!(&mut buffer).map_err(|e| e.to_string())?;
         // 2. 기본 정밀도 (GLES 필수)
         if shader.profile == ShaderProfile::GLES {
             writeln!(&mut buffer, "precision mediump float;").map_err(|e| e.to_string())?;
