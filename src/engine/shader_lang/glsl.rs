@@ -806,20 +806,15 @@ fn generate_literal(literal: &LiteralValue) -> String {
 pub fn generate_uniform_block(ubo: &UniformBlock, shader: &Shader) -> String {
     let mut parts = Vec::new();
 
-        // [수정] ES 3.0 (WebGL 2.0) 환경에서는 셰이더 내 binding 명시 불가
+    // [수정] ES 3.0 (WebGL 2.0) 환경에서는 셰이더 내 binding 명시 불가
     // 따라서 프로필이 GLES이고 버전이 "300 es"가 아닐 때만 binding을 출력하거나,
     // 명시적으로 ES 3.0인지 체크해서 제외해야 함.
-    let is_es300 = shader.profile == ShaderProfile::GLES && shader.program_version.contains("300");
+    let is_es300 = shader.profile == ShaderProfile::GLES && shader.program_version.contains("300 es");
 
     if !is_es300 {
         if let Some(binding) = ubo.layout.binding {
             parts.push(format!("binding = {}", binding));
         }
-    }
-
-    // 1. Layout 파싱
-    if let Some(binding) = ubo.layout.binding {
-        parts.push(format!("binding = {}", binding));
     }
     match ubo.layout.memory {
         MemoryLayout::Std140 => parts.push("std140".to_string()),
