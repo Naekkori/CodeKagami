@@ -151,37 +151,42 @@ fn generate_qualifier(qualifier: &GlobalQualifier) -> Result<String, String> {
 }
 
 fn generate_global_variable(variable: &GlobalVariable) -> String {
-    let mut layout_parts = Vec::new();
+    let mut parts = Vec::new();
 
     // Layout 처리 (location)
     if let Some(loc) = variable.layout_location {
-        layout_parts.push(format!("location = {}", loc));
+        parts.push(format!("location = {}", loc));
     }
-    // 필요하다면 binding, index 등도 여기서 처리
-
-    let layout_str = if layout_parts.is_empty() {
+    
+    let layout_str = if parts.is_empty() {
         String::new()
     } else {
-        format!("layout({}) ", layout_parts.join(", "))
+        format!("layout({})", parts.join(", "))
     };
+
+    let mut final_parts = Vec::new();
+    if !layout_str.is_empty() {
+        final_parts.push(layout_str);
+    }
 
     // Interpolation (Flat 등)
-    let interpolation_str = if let Some(InterpolationQualifier::Flat) = variable.interpolation {
-        "flat "
-    } else {
-        ""
-    };
+    if let Some(InterpolationQualifier::Flat) = variable.interpolation {
+        final_parts.push("flat".to_string());
+    }
 
-    format!(
-        "{}{}{}{} {}{}{}",
-        layout_str,
-        interpolation_str,
-        generate_qualifier(&variable.qualifier).unwrap(),
-        generate_precision(&variable.precision),
-        generate_data_type(&variable.data_type),
-        variable.name,
-        generate_array_specifier(&variable.data_type)
-    )
+    final_parts.push(generate_qualifier(&variable.qualifier).unwrap());
+
+    let precision_str = generate_precision(&variable.precision);
+    if !precision_str.is_empty() {
+        final_parts.push(precision_str.trim().to_string());
+    }
+
+    final_parts.push(generate_data_type(&variable.data_type));
+
+    let name_part = format!("{}{}", variable.name, generate_array_specifier(&variable.data_type));
+    final_parts.push(name_part);
+
+    final_parts.join(" ")
 }
 
 fn generate_function(function: &Function) -> String {
