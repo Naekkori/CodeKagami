@@ -242,7 +242,13 @@ fn generate_statement(statement: &Statement) -> String {
         } => {
             let if_body_code = if_body
                 .iter()
-                .map(|stmt| format!("    {}", generate_statement(stmt)))
+                .map(|stmt| {
+                    generate_statement(stmt)
+                        .lines()
+                        .map(|line| format!("    {}", line))
+                        .collect::<Vec<String>>()
+                        .join("\n")
+                })
                 .collect::<Vec<String>>()
                 .join("\n");
 
@@ -255,7 +261,13 @@ fn generate_statement(statement: &Statement) -> String {
             if let Some(else_body_vec) = else_body {
                 let else_body_code = else_body_vec
                     .iter()
-                    .map(|stmt| format!("    {}", generate_statement(stmt)))
+                    .map(|stmt| {
+                        generate_statement(stmt)
+                            .lines()
+                            .map(|line| format!("    {}", line))
+                            .collect::<Vec<String>>()
+                            .join("\n")
+                    })
                     .collect::<Vec<String>>()
                     .join("\n");
                 result.push_str(&format!(" else {{\n{}\n}}", else_body_code));
