@@ -529,6 +529,8 @@ fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> Stri
                 UnaryOperator::Negate => "-",
                 // [추가] 비트 반전
                 UnaryOperator::BitwiseNot => "~",
+                UnaryOperator::PreIncrement => "++",
+                UnaryOperator::PreDecrement => "--",
             };
             let operand_str = generate_expression(operand, Some(100));
             format!("{}{}", op_str, operand_str)

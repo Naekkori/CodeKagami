@@ -352,6 +352,8 @@ pub enum UnaryOperator {
     Not,        // !
     Negate,     // -
     BitwiseNot, // ~ (ES 3.0 추가)
+    PreIncrement,
+    PreDecrement,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
