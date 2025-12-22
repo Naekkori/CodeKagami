@@ -396,6 +396,10 @@ fn generate_statement(statement: &Statement) -> String {
         Statement::Break => "break;".to_string(),
         Statement::Continue => "continue;".to_string(),
         Statement::Discard => "discard;".to_string(),
+        Statement::ExpressionStatement { expression } => {
+            let expr_str = generate_expression(expression,None);
+            format!("{};", expr_str)
+        },
     }
 }
 

@@ -198,6 +198,9 @@ pub enum Statement {
         cases: Vec<SwitchCase>,
         default_case: Option<Vec<Statement>>,
     },
+    ExpressionStatement {
+        expression: Expression,
+    },
     ForLoop {
         initializer: Box<Statement>,
         condition: Expression,
