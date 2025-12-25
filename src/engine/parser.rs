@@ -119,6 +119,7 @@ pub enum BuiltInFunction {
     PerlinNoise,
     SimplexNoise,
     RandomNoise,
+    FbmNoise,
 
     // [벡터 관계]
     LessThan,

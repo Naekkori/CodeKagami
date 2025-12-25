@@ -175,6 +175,24 @@ float simplexNoise(vec2 v) {
             writeln!(&mut buffer, "{}", simplex_noise_fn).map_err(|e| e.to_string())?;
         }
 
+        if noise_usage.uses_fbm {
+            let fbm_fn = r#"
+// Fractional Brownian Motion
+float fbm(vec2 uv) {
+    float value = 0.0;
+    float amplitude = 0.5;
+    // lacunarity = 2.0, gain = 0.5
+    for (int i = 0; i < 3; i++) {
+        value += amplitude * perlinNoise(uv);
+        uv *= 2.5;
+        amplitude *= 0.35;
+    }
+    return value;
+}
+"#;
+            writeln!(&mut buffer, "{}", fbm_fn).map_err(|e| e.to_string())?;
+        }
+
         // 8. 함수 정의 (Functions)
         for function in &shader.functions {
             writeln!(buffer, "{}\n", &generate_function(function)).map_err(|e| e.to_string())?;
@@ -614,6 +632,7 @@ fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> Stri
                 BuiltInFunction::PerlinNoise => "perlinNoise",
                 BuiltInFunction::SimplexNoise => "simplexNoise",
                 BuiltInFunction::RandomNoise => "randomNoise",
+                BuiltInFunction::FbmNoise => "fbm",
             };
 
             let args_str = arguments
@@ -851,6 +870,7 @@ struct NoiseFunctionUsage {
     uses_perlin: bool,
     uses_simplex: bool,
     uses_random: bool,
+    uses_fbm: bool,
 }
 
 fn find_noise_function_usage(shader: &Shader) -> NoiseFunctionUsage {
@@ -956,6 +976,10 @@ fn check_expression_for_noise(expr: &Expression, usage: &mut NoiseFunctionUsage)
                 BuiltInFunction::PerlinNoise => usage.uses_perlin = true,
                 BuiltInFunction::SimplexNoise => usage.uses_simplex = true,
                 BuiltInFunction::RandomNoise => usage.uses_random = true,
+                BuiltInFunction::FbmNoise => {
+                    usage.uses_fbm = true;
+                    usage.uses_perlin = true; // FBM depends on Perlin
+                }
                 _ => {}
             }
             for arg in arguments {
