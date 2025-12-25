@@ -20,6 +20,7 @@ impl CodeGenerator for GlslGenerator {
     fn generate(shader: &Shader) -> Result<String, String> {
         let mut buffer = Vec::new();
         let version_str = get_version();
+        let noise_usage = find_noise_function_usage(shader);
 
         // 1. 헤더 및 버전 명시
         writeln!(&mut buffer, "#version {}\n", shader.program_version)
@@ -50,7 +51,7 @@ impl CodeGenerator for GlslGenerator {
                 writeln!(&mut buffer, "precision mediump float;").map_err(|e| e.to_string())?;
                 writeln!(&mut buffer, "precision mediump int;\n").map_err(|e| e.to_string())?;
             } else {
-                for (data,precision) in &shader.default_precisions {
+                for (data, precision) in &shader.default_precisions {
                     let prec_temp = generate_precision(precision);
                     let prec_str = prec_temp.trim();
                     let data_str = generate_data_type(data);
@@ -104,37 +105,50 @@ impl CodeGenerator for GlslGenerator {
             }
         }
 
-        // --- Injected Noise Functions ---
-        let noise_functions = r#"
+        // --- Injected Noise Functions (if used) ---
+        if noise_usage.uses_random {
+            let random_noise_fn = r#"
 // Random Noise
 float randomNoise(vec2 co) {
     return fract(sin(dot(co.xy, vec2(12.9898, 78.233))) * 43758.5453);
 }
+"#;
+            writeln!(&mut buffer, "{}", random_noise_fn).map_err(|e| e.to_string())?;
+        }
 
-// 2D Perlin Noise
+        if noise_usage.uses_perlin || noise_usage.uses_simplex {
+            let noise_common_utils = r#"
+// Common noise utilities
+vec4 mod289(vec4 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
 vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
 vec2 mod289(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+vec4 permute(vec4 x) { return mod289(((x*34.0)+1.0)*x); }
 vec3 permute(vec3 x) { return mod289(((x*34.0)+1.0)*x); }
+vec4 taylorInvSqrt(vec4 r) { return 1.79284291400159 - 0.85373472095314 * r; }
+"#;
+            writeln!(&mut buffer, "{}", noise_common_utils).map_err(|e| e.to_string())?;
+        }
 
+        if noise_usage.uses_perlin {
+            let perlin_noise_fn = r#"
+// 2D Perlin Noise
 float perlinNoise(vec2 v) {
     vec2 i = floor(v);
     vec2 f = fract(v);
-
     vec2 u = f*f*(3.0-2.0*f);
-
     float n = i.x + i.y*57.0;
-
     return mix(mix( dot( permute(n+vec3(0.0, 57.0, 1.0)).xy, f-vec2(0.0, 1.0) ),
                     dot( permute(n+vec3(1.0, 57.0, 1.0)).xy, f-vec2(1.0, 1.0) ), u.x),
                mix( dot( permute(n+vec3(0.0, 0.0, 1.0)).xy, f-vec2(0.0, 0.0) ),
                     dot( permute(n+vec3(1.0, 0.0, 1.0)).xy, f-vec2(1.0, 0.0) ), u.x), u.y);
 }
+"#;
+            writeln!(&mut buffer, "{}", perlin_noise_fn).map_err(|e| e.to_string())?;
+        }
 
-
+        if noise_usage.uses_simplex {
+            let simplex_noise_fn = r#"
 // 2D Simplex Noise
-vec4 permute(vec4 x) { return mod289(((x*34.0)+1.0)*x); }
-vec4 taylorInvSqrt(vec4 r) { return 1.79284291400159 - 0.85373472095314 * r; }
-
 float simplexNoise(vec2 v) {
     const vec2 C = vec2(0.211324865405187, 0.366025403784439);
     vec2 i  = floor(v + dot(v, C.yy));
@@ -142,34 +156,29 @@ float simplexNoise(vec2 v) {
     vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
     vec2 x1 = x0.xy + C.xx - i1;
     vec2 x2 = x0.xy + C.yy;
-
     i = mod289(i);
     vec3 p = permute( permute( i.y + vec3(0.0, i1.y, 1.0)) + i.x + vec3(0.0, i1.x, 1.0));
-
     vec3 m = max(0.5 - vec3(dot(x0,x0), dot(x1,x1), dot(x2,x2)), 0.0);
     m = m*m;
     m = m*m;
-
     vec3 x = 2.0 * fract(p * C.www) - 1.0;
     vec3 h = abs(x) - 0.5;
     vec3 ox = floor(x + 0.5);
     vec3 a0 = x - ox;
     m *= taylorInvSqrt(a0*a0 + h*h);
-
     vec3 g;
     g.x  = a0.x  * x0.x  + h.x  * x0.y;
     g.yz = a0.yz * vec2(x1.x,x2.x) + h.yz * vec2(x1.y,x2.y);
     return 130.0 * dot(m, g);
 }
 "#;
-        writeln!(&mut buffer, "{}", noise_functions).map_err(|e| e.to_string())?;
-
+            writeln!(&mut buffer, "{}", simplex_noise_fn).map_err(|e| e.to_string())?;
+        }
 
         // 8. 함수 정의 (Functions)
         for function in &shader.functions {
             writeln!(buffer, "{}\n", &generate_function(function)).map_err(|e| e.to_string())?;
         }
-
 
         String::from_utf8(buffer).map_err(|e| e.to_string())
     }
@@ -832,6 +841,162 @@ fn infer_type(expr: &Expression) -> Option<DataType> {
             _ => None,
         },
         _ => None,
+    }
+}
+
+// --- Noise Function AST Traversal ---
+
+#[derive(Default)]
+struct NoiseFunctionUsage {
+    uses_perlin: bool,
+    uses_simplex: bool,
+    uses_random: bool,
+}
+
+fn find_noise_function_usage(shader: &Shader) -> NoiseFunctionUsage {
+    let mut usage = NoiseFunctionUsage::default();
+
+    for function in &shader.functions {
+        for stmt in &function.body {
+            check_statement_for_noise(stmt, &mut usage);
+        }
+    }
+    usage
+}
+
+fn check_statement_for_noise(stmt: &Statement, usage: &mut NoiseFunctionUsage) {
+    match stmt {
+        Statement::VariableDeclaration { initializer, .. } => {
+            if let Some(expr) = initializer {
+                check_expression_for_noise(expr, usage);
+            }
+        }
+        Statement::Assignment { target, expression } => {
+            check_expression_for_noise(target, usage);
+            check_expression_for_noise(expression, usage);
+        }
+        Statement::IfStatement {
+            condition,
+            if_body,
+            else_body,
+        } => {
+            check_expression_for_noise(condition, usage);
+            for s in if_body {
+                check_statement_for_noise(s, usage);
+            }
+            if let Some(body) = else_body {
+                for s in body {
+                    check_statement_for_noise(s, usage);
+                }
+            }
+        }
+        Statement::SwitchStatement {
+            control_expr,
+            cases,
+            default_case,
+        } => {
+            check_expression_for_noise(control_expr, usage);
+            for case in cases {
+                check_expression_for_noise(&case.value, usage);
+                for s in &case.body {
+                    check_statement_for_noise(s, usage);
+                }
+            }
+            if let Some(body) = default_case {
+                for s in body {
+                    check_statement_for_noise(s, usage);
+                }
+            }
+        }
+        Statement::ExpressionStatement { expression } => {
+            check_expression_for_noise(expression, usage);
+        }
+        Statement::ForLoop {
+            initializer,
+            condition,
+            update,
+            body,
+        } => {
+            check_statement_for_noise(initializer, usage);
+            check_expression_for_noise(condition, usage);
+            check_expression_for_noise(update, usage);
+            for s in body {
+                check_statement_for_noise(s, usage);
+            }
+        }
+        Statement::WhileLoop { condition, body } | Statement::DoLoop { condition, body } => {
+            check_expression_for_noise(condition, usage);
+            for s in body {
+                check_statement_for_noise(s, usage);
+            }
+        }
+        Statement::Return { value } => {
+            check_expression_for_noise(value, usage);
+        }
+        Statement::Break | Statement::Continue | Statement::Discard => {}
+    }
+}
+
+fn check_expression_for_noise(expr: &Expression, usage: &mut NoiseFunctionUsage) {
+    match expr {
+        Expression::BinaryOperation { left, right, .. } => {
+            check_expression_for_noise(left, usage);
+            check_expression_for_noise(right, usage);
+        }
+        Expression::FunctionCall { arguments, .. } => {
+            for arg in arguments {
+                check_expression_for_noise(arg, usage);
+            }
+        }
+        Expression::BuiltInCall {
+            function,
+            arguments,
+        } => {
+            match function {
+                BuiltInFunction::PerlinNoise => usage.uses_perlin = true,
+                BuiltInFunction::SimplexNoise => usage.uses_simplex = true,
+                BuiltInFunction::RandomNoise => usage.uses_random = true,
+                _ => {}
+            }
+            for arg in arguments {
+                check_expression_for_noise(arg, usage);
+            }
+        }
+        Expression::MemberAccess { object, .. } => {
+            check_expression_for_noise(object, usage);
+        }
+        Expression::UnaryOperation { operand, .. } => {
+            check_expression_for_noise(operand, usage);
+        }
+        Expression::IndexAccess { object, index } => {
+            check_expression_for_noise(object, usage);
+            check_expression_for_noise(index, usage);
+        }
+        Expression::Ternary {
+            condition,
+            if_true,
+            if_false,
+        } => {
+            check_expression_for_noise(condition, usage);
+            check_expression_for_noise(if_true, usage);
+            check_expression_for_noise(if_false, usage);
+        }
+        Expression::StructConst { arguments, .. } => {
+            for arg in arguments {
+                check_expression_for_noise(arg, usage);
+            }
+        }
+        Expression::TypeCast { expr, .. } => {
+            check_expression_for_noise(expr, usage);
+        }
+        Expression::ArrayConst { elements, .. } => {
+            for el in elements {
+                check_expression_for_noise(el, usage);
+            }
+        }
+        Expression::Literal(_) | Expression::Variable { .. } => {
+            // These don't contain other expressions
+        }
     }
 }
 
