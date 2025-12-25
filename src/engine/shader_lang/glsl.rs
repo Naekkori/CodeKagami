@@ -30,21 +30,37 @@ impl CodeGenerator for GlslGenerator {
 
         // 1.1 확장
         for ext in &shader.extensions {
-            writeln!(&mut buffer, "#extension {} : enable\n", ext)
-                .map_err(|e| e.to_string())?;
+            writeln!(&mut buffer, "#extension {} : enable\n", ext).map_err(|e| e.to_string())?;
         }
         // 1.2 전처리기
         for define in &shader.defines {
-           match &define.value {
-                Some(v) => writeln!(&mut buffer, "#define {} {}\n", define.name, v).map_err(|e| e.to_string())?,
-                None => writeln!(&mut buffer, "#define {}\n", define.name).map_err(|e| e.to_string())?,
+            match &define.value {
+                Some(v) => writeln!(&mut buffer, "#define {} {}\n", define.name, v)
+                    .map_err(|e| e.to_string())?,
+                None => {
+                    writeln!(&mut buffer, "#define {}\n", define.name).map_err(|e| e.to_string())?
+                }
             }
         }
         writeln!(&mut buffer).map_err(|e| e.to_string())?;
         // 2. 기본 정밀도 (GLES 필수)
         if shader.profile == ShaderProfile::GLES {
-            writeln!(&mut buffer, "precision mediump float;").map_err(|e| e.to_string())?;
-            writeln!(&mut buffer, "precision mediump int;\n").map_err(|e| e.to_string())?;
+            //가변 정밀도
+            if shader.default_precisions.is_empty() {
+                writeln!(&mut buffer, "precision mediump float;").map_err(|e| e.to_string())?;
+                writeln!(&mut buffer, "precision mediump int;\n").map_err(|e| e.to_string())?;
+            } else {
+                for (data,precision) in &shader.default_precisions {
+                    let prec_temp = generate_precision(precision);
+                    let prec_str = prec_temp.trim();
+                    let data_str = generate_data_type(data);
+                    if !prec_str.is_empty() {
+                        writeln!(&mut buffer, "precision {} {};\n", prec_str, data_str)
+                            .map_err(|e| e.to_string())?;
+                    }
+                }
+                writeln!(&mut buffer).map_err(|e| e.to_string())?;
+            }
         }
 
         // 3. 기본 유니폼 (u_time, u_resolution 등)
@@ -65,7 +81,8 @@ impl CodeGenerator for GlslGenerator {
 
         // 5. [추가] 유니폼 블록 정의 (UBOs)
         for ubo in &shader.uniform_blocks {
-            writeln!(&mut buffer, "{}", &generate_uniform_block(ubo,shader)).map_err(|e| e.to_string())?;
+            writeln!(&mut buffer, "{}", &generate_uniform_block(ubo, shader))
+                .map_err(|e| e.to_string())?;
             writeln!(&mut buffer).map_err(|e| e.to_string())?;
         }
 
@@ -157,7 +174,7 @@ fn generate_global_variable(variable: &GlobalVariable) -> String {
     if let Some(loc) = variable.layout_location {
         parts.push(format!("location = {}", loc));
     }
-    
+
     let layout_str = if parts.is_empty() {
         String::new()
     } else {
@@ -183,7 +200,11 @@ fn generate_global_variable(variable: &GlobalVariable) -> String {
 
     final_parts.push(generate_data_type(&variable.data_type));
 
-    let name_part = format!("{}{}", variable.name, generate_array_specifier(&variable.data_type));
+    let name_part = format!(
+        "{}{}",
+        variable.name,
+        generate_array_specifier(&variable.data_type)
+    );
     final_parts.push(name_part);
 
     final_parts.join(" ")
@@ -397,9 +418,9 @@ fn generate_statement(statement: &Statement) -> String {
         Statement::Continue => "continue;".to_string(),
         Statement::Discard => "discard;".to_string(),
         Statement::ExpressionStatement { expression } => {
-            let expr_str = generate_expression(expression,None);
+            let expr_str = generate_expression(expression, None);
             format!("{};", expr_str)
-        },
+        }
     }
 }
 
@@ -832,7 +853,8 @@ pub fn generate_uniform_block(ubo: &UniformBlock, shader: &Shader) -> String {
     // [수정] ES 3.0 (WebGL 2.0) 환경에서는 셰이더 내 binding 명시 불가
     // 따라서 프로필이 GLES이고 버전이 "300 es"가 아닐 때만 binding을 출력하거나,
     // 명시적으로 ES 3.0인지 체크해서 제외해야 함.
-    let is_es300 = shader.profile == ShaderProfile::GLES && shader.program_version.contains("300 es");
+    let is_es300 =
+        shader.profile == ShaderProfile::GLES && shader.program_version.contains("300 es");
 
     if !is_es300 {
         if let Some(binding) = ubo.layout.binding {
