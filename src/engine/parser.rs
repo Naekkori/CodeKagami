@@ -115,6 +115,11 @@ pub enum BuiltInFunction {
     TexelFetch,
     TextureSize,
 
+    // [노이즈]
+    PerlinNoise,
+    SimplexNoise,
+    RandomNoise,
+
     // [벡터 관계]
     LessThan,
     GreaterThan,

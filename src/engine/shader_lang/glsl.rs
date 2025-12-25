@@ -104,10 +104,72 @@ impl CodeGenerator for GlslGenerator {
             }
         }
 
+        // --- Injected Noise Functions ---
+        let noise_functions = r#"
+// Random Noise
+float randomNoise(vec2 co) {
+    return fract(sin(dot(co.xy, vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+// 2D Perlin Noise
+vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+vec2 mod289(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+vec3 permute(vec3 x) { return mod289(((x*34.0)+1.0)*x); }
+
+float perlinNoise(vec2 v) {
+    vec2 i = floor(v);
+    vec2 f = fract(v);
+
+    vec2 u = f*f*(3.0-2.0*f);
+
+    float n = i.x + i.y*57.0;
+
+    return mix(mix( dot( permute(n+vec3(0.0, 57.0, 1.0)).xy, f-vec2(0.0, 1.0) ),
+                    dot( permute(n+vec3(1.0, 57.0, 1.0)).xy, f-vec2(1.0, 1.0) ), u.x),
+               mix( dot( permute(n+vec3(0.0, 0.0, 1.0)).xy, f-vec2(0.0, 0.0) ),
+                    dot( permute(n+vec3(1.0, 0.0, 1.0)).xy, f-vec2(1.0, 0.0) ), u.x), u.y);
+}
+
+
+// 2D Simplex Noise
+vec4 permute(vec4 x) { return mod289(((x*34.0)+1.0)*x); }
+vec4 taylorInvSqrt(vec4 r) { return 1.79284291400159 - 0.85373472095314 * r; }
+
+float simplexNoise(vec2 v) {
+    const vec2 C = vec2(0.211324865405187, 0.366025403784439);
+    vec2 i  = floor(v + dot(v, C.yy));
+    vec2 x0 = v - i + dot(i, C.xx);
+    vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+    vec2 x1 = x0.xy + C.xx - i1;
+    vec2 x2 = x0.xy + C.yy;
+
+    i = mod289(i);
+    vec3 p = permute( permute( i.y + vec3(0.0, i1.y, 1.0)) + i.x + vec3(0.0, i1.x, 1.0));
+
+    vec3 m = max(0.5 - vec3(dot(x0,x0), dot(x1,x1), dot(x2,x2)), 0.0);
+    m = m*m;
+    m = m*m;
+
+    vec3 x = 2.0 * fract(p * C.www) - 1.0;
+    vec3 h = abs(x) - 0.5;
+    vec3 ox = floor(x + 0.5);
+    vec3 a0 = x - ox;
+    m *= taylorInvSqrt(a0*a0 + h*h);
+
+    vec3 g;
+    g.x  = a0.x  * x0.x  + h.x  * x0.y;
+    g.yz = a0.yz * vec2(x1.x,x2.x) + h.yz * vec2(x1.y,x2.y);
+    return 130.0 * dot(m, g);
+}
+"#;
+        writeln!(&mut buffer, "{}", noise_functions).map_err(|e| e.to_string())?;
+
+
         // 8. 함수 정의 (Functions)
         for function in &shader.functions {
             writeln!(buffer, "{}\n", &generate_function(function)).map_err(|e| e.to_string())?;
         }
+
 
         String::from_utf8(buffer).map_err(|e| e.to_string())
     }
@@ -540,6 +602,9 @@ fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> Stri
                 BuiltInFunction::TextureProj => "textureProj",
                 BuiltInFunction::TexelFetch => "texelFetch",
                 BuiltInFunction::TextureSize => "textureSize",
+                BuiltInFunction::PerlinNoise => "perlinNoise",
+                BuiltInFunction::SimplexNoise => "simplexNoise",
+                BuiltInFunction::RandomNoise => "randomNoise",
             };
 
             let args_str = arguments
