@@ -72,6 +72,19 @@ impl CodeGenerator for GlslGenerator {
         if !shader.globals.iter().any(|g| g.name == "u_resolution") {
             writeln!(&mut buffer, "uniform vec2 u_resolution;\n").map_err(|e| e.to_string())?;
         }
+        // 3-1 마우스
+        if !shader.globals.iter().any(|g| g.name == "u_mouse") {
+            writeln!(&mut buffer, "uniform vec2 u_mouse;\n").map_err(|e| e.to_string())?;
+        }
+        
+        // 3-2 프레임간 시간차이
+        if !shader.globals.iter().any(|g| g.name == "u_delta_time") {
+            writeln!(&mut buffer, "uniform float u_delta_time;\n").map_err(|e| e.to_string())?;
+        }
+        // 3-3 프레임 번호
+        if !shader.globals.iter().any(|g| g.name == "u_frame") {
+            writeln!(&mut buffer, "uniform int u_frame;\n").map_err(|e| e.to_string())?;
+        }
 
         // 4. 구조체 정의 (Structs)
         for struct_def in &shader.structs {
@@ -633,6 +646,11 @@ fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> Stri
                 BuiltInFunction::SimplexNoise => "simplexNoise",
                 BuiltInFunction::RandomNoise => "randomNoise",
                 BuiltInFunction::FbmNoise => "fbm",
+                BuiltInFunction::Reflect => "reflect",
+                BuiltInFunction::Refract => "refract",
+                BuiltInFunction::FaceForward  => "faceforward",
+                BuiltInFunction::Dfdx => "dFdx",
+                BuiltInFunction::Dfdy => "dFdy",
             };
 
             let args_str = arguments

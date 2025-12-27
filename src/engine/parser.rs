@@ -125,6 +125,13 @@ pub enum BuiltInFunction {
     LessThan,
     GreaterThan,
     EqualVector,
+
+    //[반사]
+    Reflect,
+    Refract,
+    FaceForward,
+    Dfdx,
+    Dfdy
 }
 
 #[derive(Serialize, Deserialize)]
