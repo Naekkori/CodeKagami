@@ -76,7 +76,7 @@ impl CodeGenerator for GlslGenerator {
         if !shader.globals.iter().any(|g| g.name == "u_mouse") {
             writeln!(&mut buffer, "uniform vec2 u_mouse;\n").map_err(|e| e.to_string())?;
         }
-        
+
         // 3-2 프레임간 시간차이
         if !shader.globals.iter().any(|g| g.name == "u_delta_time") {
             writeln!(&mut buffer, "uniform float u_delta_time;\n").map_err(|e| e.to_string())?;
@@ -117,7 +117,17 @@ impl CodeGenerator for GlslGenerator {
                     .map_err(|e| e.to_string())?;
             }
         }
-
+        // 7-1 함수 전방 선언
+        writeln!(&mut buffer, "\n// Forward Declarations").map_err(|e| e.to_string())?;
+        for function in &shader.functions {
+            // main 함수는 전방 선언 필요 없음
+            if function.name != "main" {
+                // 함수 헤더만 따오기 (예: "float drawBeam(vec2 uv, ...)")
+                let signature = generate_function_signature(function);
+                writeln!(&mut buffer, "{};", signature).map_err(|e| e.to_string())?;
+            }
+        }
+        writeln!(&mut buffer).map_err(|e| e.to_string())?;
         // --- Injected Noise Functions (if used) ---
         if noise_usage.uses_random {
             let random_noise_fn = r#"
@@ -311,7 +321,18 @@ fn generate_global_variable(variable: &GlobalVariable) -> String {
 
     final_parts.join(" ")
 }
-
+// 함수 서명 생성 (이름과 매개변수만 반환)
+fn generate_function_signature(function: &Function) -> String {
+    let return_type = generate_data_type(&function.return_type);
+    let params = function
+        .parameters
+        .iter()
+        .map(|(p_type, p_name)| format!("{} {}", generate_data_type(p_type), p_name))
+        .collect::<Vec<String>>()
+        .join(", ");
+    
+    format!("{} {}({})", return_type, function.name, params)
+}
 fn generate_function(function: &Function) -> String {
     let return_type = generate_data_type(&function.return_type);
     let params = function
@@ -648,7 +669,7 @@ fn generate_expression(expr: &Expression, parent_precedence: Option<u8>) -> Stri
                 BuiltInFunction::FbmNoise => "fbm",
                 BuiltInFunction::Reflect => "reflect",
                 BuiltInFunction::Refract => "refract",
-                BuiltInFunction::FaceForward  => "faceforward",
+                BuiltInFunction::FaceForward => "faceforward",
                 BuiltInFunction::Dfdx => "dFdx",
                 BuiltInFunction::Dfdy => "dFdy",
             };
